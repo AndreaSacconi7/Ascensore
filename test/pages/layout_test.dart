@@ -2,14 +2,18 @@ import 'package:ascensore_client/pages/choose_nickname_page.dart';
 import 'package:ascensore_client/pages/game/waiting_view.dart';
 import 'package:ascensore_client/pages/login_page.dart';
 import 'package:ascensore_client/pages/main_menu_screen.dart';
+import 'package:ascensore_client/pages/mascot_lift.dart';
 import 'package:ascensore_client/pages/session_replaced_page.dart';
 import 'package:ascensore_client/state/app_controller.dart';
 import 'package:ascensore_client/state/app_providers.dart';
+import 'package:ascensore_client/ui/components.dart';
+import 'package:ascensore_client/ui/mascot.dart';
 import 'package:ascensore_client/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
+import '../support/fonts.dart';
 
 // Phones small and large, landscape, and a short desktop browser window
 const sizes = {
@@ -31,6 +35,8 @@ final screens = <String, Widget Function()>{
 };
 
 void main() {
+  setUpAll(loadAppFonts);
+
   Future<void> show(WidgetTester tester, Widget screen, Size size, {double textScale = 1}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -59,6 +65,15 @@ void main() {
         await show(tester, screen.value(), const Size(375, 667), textScale: 1.3);
         expect(tester.takeException(), isNull);
       });
+    });
+  }
+
+  for (final MapEntry(key: name, value: size) in sizes.entries) {
+    testWidgets('the lift of the home has room for its mascot on $name', (tester) async {
+      await show(tester, const MainMenuScreen(), size);
+      final mascot = find.descendant(of: find.byType(MascotLift), matching: find.byType(Mascot));
+      expect(tester.getSize(mascot).height, greaterThan(100));
+      expect(tester.getBottomLeft(find.byType(LogoSign)).dy, lessThan(tester.getTopLeft(find.text('Denaro')).dy));
     });
   }
 }

@@ -20,7 +20,7 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Ascensore, il gioco di carte delle scommesse: online da 2 a 4 giocatori o contro il computer.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0A0F26">
+  <meta name="theme-color" content="#2F74FF">
 
   <!-- Link previews -->
   <meta property="og:title" content="Ascensore">
@@ -40,44 +40,38 @@
   <title>Ascensore</title>
   <link rel="manifest" href="manifest.json">
 </head>
-<body style="margin: 0; background: #0A0F26;">
+<body style="margin: 0; background: #2A52F0;">
   <!-- Drawn while the app downloads, like the app's own loading screen (lib/pages/loading_screen.dart):
-       the same cards, logo and spinner in the same place, so nothing moves when the app takes over -->
+       the same sign, mascot and spinner in the same place, so nothing moves when the app takes over -->
   <style>
     #splash {
       position: fixed; inset: 0; overflow: hidden;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      background: linear-gradient(#1B2257, #0A0F26);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+      background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22120%22%20height%3D%2280%22%20fill%3D%22%23fff%22%20fill-opacity%3D%22.075%22%3E%3Cg%20transform%3D%22translate(4%204)%20rotate(-14%2012%2012)%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%224%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(64%204)%20rotate(-14%2012%2012)%22%3E%3Cpath%20d%3D%22M12%201L15.500%205V15H20V18.500H14V22.500H10V18.500H4V15H8.500V5Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(34%2044)%20rotate(-14%2012%2012)%22%3E%3Cpath%20d%3D%22M5%204H19Q19%2014%2013.500%2014.500V18H17V21H7V18H10.500V14.500Q5%2014%205%204Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(94%2044)%20rotate(-14%2012%2012)%22%3E%3Cpath%20d%3D%22M8%204Q12%200%2016%204L14.500%2021Q12%2023%209.500%2021Z%22%2F%3E%3Cpath%20d%3D%22M15%208L19%205%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"), linear-gradient(#2F74FF, #2A52F0 45%, #2130C4);
     }
-    #splash .glow { position: absolute; border-radius: 50%; }
-    #splash .fan { position: relative; width: 166px; height: 115px; }
-    #splash .card {
-      position: absolute; left: 50%; bottom: 0; width: 64px; height: 103px; box-sizing: border-box;
-      padding: 2.5px; background: #fff; border: 1px solid rgba(0, 0, 0, .08); border-radius: 6.4px;
-      box-shadow: 0 4px 10px rgba(0, 0, 0, .35); transform-origin: 50% 100%;
+    #splash .sign {
+      position: relative; box-sizing: border-box; width: 280px; height: 78.5px; padding: 0 20px;
+      display: flex; align-items: center; transform: rotate(-2deg);
+      background: linear-gradient(#FFE468, #FFD233 50%, #FFB81F); border: 4px solid #120B3A; border-radius: 18px;
+      box-shadow: inset 0 4px 0 #FFF8, inset 0 -6px 0 #F5A300, 0 6px 0 #120B3A;
     }
-    #splash .card img { width: 100%; height: 100%; object-fit: contain; }
-    #splash .logo { height: 42px; margin-top: 24px; filter: invert(1); }
+    #splash .sign img { width: 100%; }
+    #splash .sign::before, #splash .sign::after {
+      content: ""; position: absolute; top: 50%; width: 10px; height: 10px; margin-top: -5px; box-sizing: border-box;
+      border: 2px solid #120B3A; border-radius: 50%; background: #B86F00;
+    }
+    #splash .sign::before { left: 6px; }
+    #splash .sign::after { right: 6px; }
+    #splash .mascot { width: 170px; height: 200px; }
     #splash .spinner {
-      width: 28px; height: 28px; margin-top: 32px; border: 4px solid transparent; border-top-color: #F5C451;
-      border-radius: 50%; animation: spin .9s linear infinite;
+      width: 34px; height: 34px; box-sizing: border-box; border: 6px solid transparent;
+      border-top-color: #FFD233; border-radius: 50%; animation: spin .9s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
   <div id="splash">
-    <div class="glow" style="top: -120px; left: -80px; width: 320px; height: 320px;
-         background: radial-gradient(rgba(91, 108, 255, .28), rgba(91, 108, 255, 0) 70%);"></div>
-    <div class="glow" style="bottom: -140px; right: -100px; width: 360px; height: 360px;
-         background: radial-gradient(rgba(28, 156, 119, .28), rgba(28, 156, 119, 0) 70%);"></div>
-    <div class="fan">
-      <div class="card" style="transform: translateX(-50%) translateX(-39.7px) rotate(-12.6deg);">
-        <img src="assets/assets/cards/CUPS_1.png" alt=""></div>
-      <div class="card" style="transform: translateX(-50%) translateY(-6.2px);">
-        <img src="assets/assets/cards/COINS_3.png" alt=""></div>
-      <div class="card" style="transform: translateX(-50%) translateX(39.7px) rotate(12.6deg);">
-        <img src="assets/assets/cards/SWORDS_10.png" alt=""></div>
-    </div>
-    <img class="logo" src="assets/assets/brand/logo.png" alt="Ascensore">
+    <div class="sign"><img src="assets/assets/brand/logo.png" alt="Ascensore"></div>
+    <svg class="mascot" viewBox="0 -2 200 236" aria-hidden="true"><path d="M82 160L78 208" fill="none" stroke="#120b3a" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><path d="M82 160L78 208" fill="none" stroke="#2a52f0" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M118 160L122 208" fill="none" stroke="#120b3a" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><path d="M118 160L122 208" fill="none" stroke="#2a52f0" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M90 228Q92 208 76 209Q52 211 52 228Z" fill="#ff4b3e" stroke="#120b3a" stroke-width="5" stroke-linejoin="round"/><path d="M110 228Q108 208 124 209Q148 211 148 228Z" fill="#ff4b3e" stroke="#120b3a" stroke-width="5" stroke-linejoin="round"/><path d="M42 118Q10 126 22 156" fill="none" stroke="#120b3a" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 118Q10 126 22 156" fill="none" stroke="#ffb31f" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M160 112Q190 98 184 66" fill="none" stroke="#120b3a" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><path d="M160 112Q190 98 184 66" fill="none" stroke="#ffb31f" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><g fill="#ff9f1a" stroke="#120b3a" stroke-width="5" stroke-linejoin="round"><path d="M88 42L100 17L112 42Z" transform="rotate(0 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(25.714285714285715 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(51.42857142857143 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(77.14285714285714 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(102.85714285714286 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(128.57142857142858 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(154.28571428571428 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(180 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(205.71428571428572 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(231.42857142857142 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(257.14285714285717 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(282.85714285714283 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(308.57142857142856 100 102)"/><path d="M88 42L100 17L112 42Z" transform="rotate(334.2857142857143 100 102)"/></g><circle cx="100" cy="102" r="63" fill="#ffd233" stroke="#120b3a" stroke-width="6"/><path d="M147 64A60 60 0 0 1 62 149A62 62 0 0 0 147 64Z" fill="#f5a300"/><path d="M56 84A48 48 0 0 1 88 55" fill="none" stroke="#fff6bf" stroke-width="7" stroke-linecap="round"/><g transform="translate(98 96) scale(1.05)" stroke="#120b3a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="-17" cy="0" rx="13" ry="16" fill="#fff"/><ellipse cx="17" cy="0" rx="13" ry="16" fill="#fff"/><circle cx="-13" cy="2" r="6.5" fill="#120b3a" stroke="none"/><circle cx="19" cy="2" r="6.5" fill="#120b3a" stroke="none"/><circle cx="-11" cy="-1" r="2.4" fill="#fff" stroke="none"/><circle cx="21" cy="-1" r="2.4" fill="#fff" stroke="none"/><path d="M-34-26L-9-19M34-30L9-22" stroke-width="7" fill="none"/><path d="M-15 23Q4 36 20 18" fill="none"/></g><path d="M98 116Q80 104 64 121Q82 131 98 121Q114 131 132 121Q116 104 98 116Z" fill="#6b2b12" stroke="#120b3a" stroke-width="4" stroke-linejoin="round"/><circle cx="24" cy="160" r="13" fill="#fff" stroke="#120b3a" stroke-width="5"/><circle cx="184" cy="60" r="13" fill="#fff" stroke="#120b3a" stroke-width="5"/></svg>
     <div class="spinner"></div>
   </div>
   <script>

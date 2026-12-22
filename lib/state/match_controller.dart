@@ -50,12 +50,18 @@ class MatchController extends ChangeNotifier {
     required MessageInbox inbox,
     required void Function(String command) sendToServer,
     required String? Function() nickname,
+    required this.trickDisplayTime,
+    required this.setResultDisplayTime,
   })  : _inbox = inbox,
         _sendToServer = sendToServer,
         _nickname = nickname;
 
   final MessageInbox _inbox;
   final void Function(String command) _sendToServer;
+
+  /// How long a finished trick, and the results of a set, stay on screen before the match goes on.
+  final Duration trickDisplayTime;
+  final Duration setResultDisplayTime;
 
   // The player's public nickname, if signed in
   final String? Function() _nickname;
@@ -71,8 +77,8 @@ class MatchController extends ChangeNotifier {
 
   SetResultAnimationState lastSetResult = SetResultAnimationState.none;
 
-  /// Points this player gained or lost in the set that just ended, shown with [lastSetResult].
-  int lastSetDelta = 0;
+  /// Points each player gained or lost in the set that just ended, shown with [lastSetResult].
+  Map<String, int> lastSetDeltas = const {};
 
   /// One-off message for the player (a rejected move, a player leaving); cleared when shown.
   String? notice;
@@ -156,6 +162,13 @@ class MatchController extends ChangeNotifier {
 
   /// The card leaves the hand only when the server confirms with PLAYED_CARD.
   void putCard(CardGame card) => _send(Command.putCard(card).toJson());
+
+  /// The player has seen the results of the set: on to the next one without waiting any longer.
+  void skipSetResult() {
+    if (lastSetResult == SetResultAnimationState.none) return;
+    _inbox.resume();
+    _offline?.resultSeen();
+  }
 
   void backToMenu() {
     reset();
@@ -323,7 +336,7 @@ class MatchController extends ChangeNotifier {
     notifyListeners();
 
     // Keep the finished trick on the table for a moment
-    _inbox.pause(() {
+    _inbox.pause(trickDisplayTime, () {
       for (final p in game.players) {
         p.playedCard = null;
       }
@@ -337,12 +350,18 @@ class MatchController extends ChangeNotifier {
     final me = this.me;
     if (game == null || me == null) return;
 
-    final myNewScore = message.nextPlayerOrderAndScore[me.nickname];
-    if (myNewScore != null) {
+    lastSetDeltas = {
+      for (final MapEntry(key: nickname, value: score) in message.nextPlayerOrderAndScore.entries)
+        if (game.playerNamed(nickname) case final player?) nickname: score - player.score,
+    };
+    final myDelta = lastSetDeltas[me.nickname];
+    if (myDelta != null) {
       // An exact bet always gains points, a missed one always loses them
-      lastSetDelta = myNewScore - me.score;
-      lastSetResult = lastSetDelta > 0 ? SetResultAnimationState.win : SetResultAnimationState.loss;
+      lastSetResult = myDelta > 0 ? SetResultAnimationState.win : SetResultAnimationState.loss;
     }
+    // The last trick has no END_ROUND, so its winner is still one trick short
+    final lastWinner = game.trickWinner;
+    if (lastWinner != null) game.playerNamed(lastWinner)?.roundsWon++;
     message.nextPlayerOrderAndScore.forEach((nickname, score) {
       game.playerNamed(nickname)?.score = score;
     });
@@ -353,7 +372,7 @@ class MatchController extends ChangeNotifier {
     notifyListeners();
 
     // Show the last trick and the set result, then clear the table for the next deal
-    _inbox.pause(() {
+    _inbox.pause(setResultDisplayTime, () {
       for (final p in game.players) {
         p
           ..playedCard = null

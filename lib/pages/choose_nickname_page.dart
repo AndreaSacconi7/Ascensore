@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../message/player_info_response.dart';
-import '../ui/components.dart';
-import '../ui/game_widgets.dart';
-import '../ui/theme.dart';
-import '../state/session_controller.dart';
+import '../model/seed.dart';
 import '../state/app_controller.dart';
+import '../state/session_controller.dart';
+import '../state/settings.dart';
+import '../ui/components.dart';
+import '../ui/mascot.dart';
+import '../ui/theme.dart';
 
 /// Shown once per account: the public name other players see (never the email address).
 class ChooseNicknamePage extends StatefulWidget {
@@ -54,72 +56,59 @@ class _ChooseNicknamePageState extends State<ChooseNicknamePage> {
   Widget build(BuildContext context) {
     final manager = context.watch<SessionController>();
     final error = _localError ?? _serverErrorText(manager.nicknameError);
-    final nickname = _controller.text.trim();
+    final mascot = context.select<Settings, Seed>((s) => s.mascot);
 
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-          child: ContentWidth(
+    return CenterOrScroll(
+      maxWidth: 370,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(height: 170, child: Mascot(mascot, mood: Mood.happy)),
+          const SizedBox(height: 14),
+          PaperBox(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: PlayerAvatar(nickname: nickname.isEmpty ? '?' : nickname, size: 72),
+                Text('Il tuo nickname', style: AppText.show(28, color: AppColors.ink)),
+                const SizedBox(height: 6),
+                const Text('È l\'unica cosa che gli altri giocatori vedono di te.'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _controller,
+                  maxLength: 16,
+                  autofocus: true,
+                  onSubmitted: (_) => _submit(manager),
+                  decoration: InputDecoration(hintText: 'Nickname', errorText: error, errorMaxLines: 2),
                 ),
-                const SizedBox(height: 20),
-                Text(
-                  'Come ti chiamano al tavolo?',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Il nickname è l\'unica cosa che gli altri giocatori vedono di te.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 28),
-                GlassPanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextField(
-                        controller: _controller,
-                        maxLength: 16,
-                        autofocus: true,
-                        onSubmitted: (_) => _submit(manager),
-                        decoration: InputDecoration(
-                          hintText: 'Nickname',
-                          prefixIcon: const Icon(Icons.person_outline_rounded),
-                          counterStyle: const TextStyle(color: AppColors.textMuted),
-                          errorText: error,
-                          errorMaxLines: 2,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      AppButton(
-                        label: 'CONTINUA',
+                const SizedBox(height: 10),
+                Row(
+                  spacing: 12,
+                  children: [
+                    // An anonymous profile is not signed out of (it would be lost): the player just goes back
+                    Expanded(
+                      child: manager.emailAccounts
+                          ? AppButton(label: 'Esci', color: ButtonColor.blue, onPressed: manager.logOut)
+                          : AppButton(
+                              label: 'Annulla',
+                              color: ButtonColor.blue,
+                              onPressed: context.read<AppController>().cancelNickname,
+                            ),
+                    ),
+                    Expanded(
+                      child: AppButton(
+                        label: 'Continua',
+                        color: ButtonColor.green,
                         loading: manager.submittingNickname,
                         onPressed: () => _submit(manager),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                // An anonymous profile is not signed out of (it would be lost): the player just goes back
-                if (manager.emailAccounts)
-                  AppButton(label: 'Esci', style: AppButtonStyle.ghost, onPressed: manager.logOut)
-                else
-                  AppButton(
-                    label: 'Annulla',
-                    style: AppButtonStyle.ghost,
-                    onPressed: context.read<AppController>().cancelNickname,
-                  ),
+                const SizedBox(height: 4),
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }

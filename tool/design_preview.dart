@@ -25,7 +25,8 @@ Future<void> main() async {
     connector: connector.call,
     // The login page only exists with email accounts, which are off in the app for now
     emailAccounts: scenario == 'login',
-    resultDisplayTime: const Duration(hours: 1),
+    trickDisplayTime: const Duration(hours: 1),
+    setResultDisplayTime: const Duration(hours: 1),
   );
   final match = app.match;
   runApp(AppProviders(app: app, child: const AscensoreApp()));
@@ -182,6 +183,9 @@ Future<void> main() async {
     case 'setresult':
       await start(['bob', 'andrea'], setsPlayed: 5, handSize: 6);
       await send('SETTED_BET', {'nickname': 'andrea', 'bet': 2});
+      await send('SETTED_BET', {'nickname': 'bob', 'bet': 2});
+      match.game!.playerNamed('andrea')!.roundsWon = 2;
+      match.game!.playerNamed('bob')!.roundsWon = 4;
       await send('END_SET', {
         'nextSetNumber': 7,
         'setsPlayed': 6,

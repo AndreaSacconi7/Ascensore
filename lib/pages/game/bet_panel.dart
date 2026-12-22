@@ -1,18 +1,24 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../model/game.dart';
 import '../../model/game_rules.dart';
 import '../../model/player.dart';
 import '../../ui/components.dart';
+import '../../ui/sounds.dart';
 import '../../ui/theme.dart';
 
-/// Your bet, placed on the table itself so your hand stays in view below it.
+/// Your bet, on the button panel of the lift. It sits on the table itself, so your hand stays in view below it; the
+/// number the last player may not say is out of order.
 class BetPanel extends StatefulWidget {
   final Game game;
   final Player me;
   final void Function(int bet) onBet;
+  final double buttonSize;
 
-  const BetPanel({super.key, required this.game, required this.me, required this.onBet});
+  const BetPanel({super.key, required this.game, required this.me, required this.onBet, this.buttonSize = 52});
 
   @override
   State<BetPanel> createState() => _BetPanelState();
@@ -42,114 +48,184 @@ class _BetPanelState extends State<BetPanel> {
       myNickname: widget.me.nickname,
       cardsInHand: handSize,
     );
+    final already = game.players.where((p) => p.hasBet).fold<int>(0, (sum, p) => sum + p.bet);
 
-    return Container(
-      margin: const EdgeInsets.all(8),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: AppColors.background.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(AppRadius.large),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
-      ),
-      // Scrolls only as a last resort on very small screens
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 9),
+      child: SizedBox(
+        width: 316,
+        child: PopIn(
+          child: InkBox(
+            gradient: const LinearGradient(
+              colors: [Color(0xFFDFE5F7), Color(0xFFAAB6DE)],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ),
+            border: 4,
+            radius: 20,
+            light: 3,
+            lightColor: Colors.white,
+            drop: 5,
+            padding: const EdgeInsets.fromLTRB(10, 9, 10, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      const TextSpan(text: 'Quante prese farai?', style: TextStyle(fontWeight: FontWeight.w800)),
-                      TextSpan(
-                        text: '  ${handSize == 1 ? '1 carta' : '$handSize carte'}',
-                        style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+                Text('Quante prese farai?', style: AppText.show(22, color: AppColors.ink)),
+                const SizedBox(height: 2),
+                Text(
+                  forbidden == null
+                      ? 'Già scommesse: $already su $handSize'
+                      : 'Sei l\'ultimo: il $forbidden è fuori servizio',
+                  textAlign: TextAlign.center,
+                  style: AppText.body(14, color: AppColors.ink, height: 1.25),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (var value = 0; value <= handSize; value++)
+                      _FloorButton(
+                        value: value,
+                        size: widget.buttonSize,
+                        selected: _bet == value,
+                        outOfOrder: value == forbidden,
+                        onTap: _sent || value == forbidden
+                            ? null
+                            : () {
+                                context.read<Sounds>().play(Sound.tap);
+                                setState(() => _bet = value);
+                              },
                       ),
-                    ],
-                  ),
-                  style: const TextStyle(fontSize: 16),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (var value = 0; value <= handSize; value++)
-                  _BetOption(
-                    value: value,
-                    selected: _bet == value,
-                    forbidden: value == forbidden,
-                    onTap: _sent ? null : () => setState(() => _bet = value),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    forbidden == null ? 'Le tue carte sono qui sotto.' : 'Sei l\'ultimo: non puoi dire $forbidden.',
-                    style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
-                  ),
-                ),
-                const SizedBox(width: 10),
+                const SizedBox(height: 11),
                 AppButton(
-                  label: _bet == null ? 'SCEGLI' : 'CONFERMA $_bet',
+                  label: _bet == null ? 'Scegli un numero' : 'Conferma $_bet',
+                  color: ButtonColor.green,
                   loading: _sent,
-                  expand: false,
-                  height: 42,
                   onPressed: _bet == null ? null : _confirm,
                 ),
               ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BetOption extends StatelessWidget {
-  final int value;
-  final bool selected;
-  final bool forbidden;
-  final VoidCallback? onTap;
-
-  const _BetOption({required this.value, required this.selected, required this.forbidden, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: forbidden ? null : onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          gradient: selected ? AppColors.goldGradient : null,
-          color: selected ? null : AppColors.surfaceStrong,
-          borderRadius: BorderRadius.circular(AppRadius.small),
-          border: Border.all(color: selected ? Colors.transparent : AppColors.border),
-        ),
-        child: Center(
-          child: Text(
-            '$value',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: selected ? AppColors.onGold : (forbidden ? AppColors.textMuted : AppColors.textPrimary),
-              decoration: forbidden ? TextDecoration.lineThrough : null,
-              decorationColor: AppColors.danger,
-              decorationThickness: 2.5,
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// A round button of the lift. Out of order, it is greyed and taped over.
+class _FloorButton extends StatelessWidget {
+  final int value;
+  final double size;
+  final bool selected;
+  final bool outOfOrder;
+  final VoidCallback? onTap;
+
+  const _FloorButton({
+    required this.value,
+    required this.size,
+    required this.selected,
+    required this.outOfOrder,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: onTap != null,
+      label: outOfOrder ? '$value, fuori servizio' : '$value',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: MouseRegion(
+        cursor: outOfOrder ? SystemMouseCursors.forbidden : SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: size,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (selected)
+                  Positioned.fill(
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(color: AppColors.ink, spreadRadius: 6),
+                          BoxShadow(color: Colors.white, spreadRadius: 4),
+                        ],
+                      ),
+                    ),
+                  ),
+                Positioned.fill(
+                  child: InkBox(
+                    color: outOfOrder ? const Color(0xFF8D96BB) : (selected ? AppColors.gold : const Color(0xFFFFFDF4)),
+                    radius: size / 2,
+                    base: selected || outOfOrder ? 0 : 4,
+                    baseColor: const Color(0xFFCFC8AC),
+                    drop: selected ? 0 : 3,
+                    child: Center(
+                      child: Text(
+                        '$value',
+                        textScaler: TextScaler.noScaling,
+                        style: AppText.show(size * 0.46, color: outOfOrder ? const Color(0xFF59618A) : AppColors.ink),
+                      ),
+                    ),
+                  ),
+                ),
+                if (outOfOrder)
+                  Positioned(
+                    left: -7,
+                    right: -7,
+                    top: size / 2 - 6,
+                    height: 12,
+                    child: Transform.rotate(
+                      angle: -24 * math.pi / 180,
+                      child: const CustomPaint(painter: _TapePainter()),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Yellow and black warning tape.
+class _TapePainter extends CustomPainter {
+  const _TapePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas
+      ..save()
+      ..clipRect(rect)
+      ..drawRect(rect, Paint()..color = AppColors.gold);
+    final stripe = Paint()
+      ..color = AppColors.ink
+      ..strokeWidth = 6;
+    for (var x = -size.height; x < size.width + size.height; x += 13) {
+      canvas.drawLine(Offset(x, size.height + 2), Offset(x + size.height * 0.7, -2), stripe);
+    }
+    canvas
+      ..restore()
+      ..drawRect(
+        rect.deflate(1),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = AppColors.ink,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_TapePainter old) => false;
 }

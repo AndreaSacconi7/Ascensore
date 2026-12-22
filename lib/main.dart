@@ -7,6 +7,8 @@ import 'auth/auth_service.dart';
 import 'network/game_connection.dart';
 import 'state/app_controller.dart';
 import 'state/app_providers.dart';
+import 'state/settings.dart';
+import 'ui/sounds.dart';
 
 // Game server endpoint, overridable with --dart-define=SERVER_URL=wss://host/ws
 const _serverUrlOverride = String.fromEnvironment('SERVER_URL');
@@ -31,5 +33,7 @@ Future<void> main() async {
     auth: SupabaseAuthService(),
     connector: () => WebSocketGameConnection.connect(_serverUrl),
   );
-  runApp(AppProviders(app: app, child: const AscensoreApp()));
+  final settings = Settings();
+  await settings.load();
+  runApp(AppProviders(app: app, settings: settings, sounds: AssetSounds(settings), child: const AscensoreApp()));
 }

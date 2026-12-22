@@ -1,354 +1,210 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../model/card_game.dart';
+import '../model/player.dart';
+import '../model/player_state.dart';
 import 'countdown.dart';
-import '../model/seed.dart';
+import 'mascot.dart';
+import 'suits.dart';
 import 'theme.dart';
 
-/// Round avatar with the player's initials. [active] adds a pulsing gold ring: it is their turn. With a
-/// [turnDeadline], the ring is a countdown that empties as the time runs out, turning red at the end.
-class PlayerAvatar extends StatefulWidget {
-  final String nickname;
-  final double size;
-  final bool active;
-  final bool faded;
-  final DateTime? turnDeadline;
-  final Duration? turnLength;
-
-  /// A computer opponent: a robot instead of initials.
-  final bool bot;
-
-  const PlayerAvatar({
-    super.key,
-    required this.nickname,
-    this.size = 48,
-    this.active = false,
-    this.faded = false,
-    this.turnDeadline,
-    this.turnLength,
-    this.bot = false,
-  });
-
-  static const _gradients = [
-    [Color(0xFF7C8CFF), Color(0xFF4B52D6)],
-    [Color(0xFFFF8A9A), Color(0xFFD9466B)],
-    [Color(0xFF5EE6C2), Color(0xFF179C7C)],
-    [Color(0xFFFFC46B), Color(0xFFE0842B)],
-    [Color(0xFFB98CFF), Color(0xFF7447D6)],
-    [Color(0xFF6CCBFF), Color(0xFF237BC9)],
-  ];
-
-  @override
-  State<PlayerAvatar> createState() => _PlayerAvatarState();
+/// Name of a card as players say it: "Asso di Coppe".
+String cardName(CardGame card) {
+  final value = switch (card.value) { 1 => 'Asso', 8 => 'Fante', 9 => 'Cavallo', 10 => 'Re', _ => '${card.value}' };
+  return '$value di ${card.seed.label}';
 }
 
-class _PlayerAvatarState extends State<PlayerAvatar> with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.active) _pulse.repeat(reverse: true);
-  }
-
-  @override
-  void didUpdateWidget(PlayerAvatar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.active && !_pulse.isAnimating) {
-      _pulse.repeat(reverse: true);
-    } else if (!widget.active && _pulse.isAnimating) {
-      _pulse
-        ..stop()
-        ..value = 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = PlayerAvatar._gradients[widget.nickname.hashCode.abs() % PlayerAvatar._gradients.length];
-    final initials = widget.nickname.isEmpty ? '?' : widget.nickname.substring(0, 1).toUpperCase();
-
-    return AnimatedBuilder(
-      animation: _pulse,
-      builder: (context, child) {
-        final glow = widget.active ? 6 + 10 * _pulse.value : 0.0;
-        final deadline = widget.turnDeadline;
-        final length = widget.turnLength;
-        final countdown = widget.active && deadline != null && length != null;
-        final hurry = countdown && secondsLeft(deadline) <= hurrySeconds;
-        final ringColor = hurry ? AppColors.danger : AppColors.gold;
-        return CustomPaint(
-          foregroundPainter: countdown ? _CountdownRing(turnFractionLeft(deadline, length), ringColor) : null,
-          child: Container(
-            width: widget.size + 8,
-            height: widget.size + 8,
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: widget.active && !countdown ? AppColors.gold : Colors.transparent,
-                width: 2,
-              ),
-              boxShadow: [
-                if (widget.active) BoxShadow(color: ringColor.withValues(alpha: 0.45), blurRadius: glow),
-              ],
-            ),
-            child: child,
-          ),
-        );
-      },
-      child: Opacity(
-        opacity: widget.faded ? 0.4 : 1,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
-          ),
-          child: Center(
-            child: widget.bot
-                ? Icon(Icons.smart_toy_rounded, color: Colors.white, size: widget.size * 0.55)
-                : Text(
-                    initials,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: widget.size * 0.42,
-                    ),
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The turn countdown around an avatar: a full circle that empties clockwise from the top.
-class _CountdownRing extends CustomPainter {
-  final double fraction;
-  final Color color;
-
-  _CountdownRing(this.fraction, this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final track = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..color = Colors.white.withValues(alpha: 0.12);
-    final arc = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round
-      ..color = color;
-    canvas.drawArc(rect.deflate(1.5), 0, 2 * math.pi, false, track);
-    canvas.drawArc(rect.deflate(1.5), -math.pi / 2, 2 * math.pi * fraction, false, arc);
-  }
-
-  @override
-  bool shouldRepaint(_CountdownRing old) => old.fraction != fraction || old.color != color;
-}
-
-/// A card of the Italian deck with rounded corners and a soft shadow.
+/// A card of the Italian deck, outlined like everything else. [highlighted] puts a gold frame around it, [dimmed]
+/// darkens one that may not be played.
 class PlayingCard extends StatelessWidget {
   static const aspectRatio = 177 / 285;
 
   final CardGame card;
   final double width;
+  final double border;
   final bool highlighted;
   final bool dimmed;
 
   const PlayingCard({
     super.key,
     required this.card,
-    this.width = 64,
+    this.width = 60,
+    this.border = 3,
     this.highlighted = false,
     this.dimmed = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(width * 0.1);
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
+    return CardFrame(
       width: width,
-      height: width / aspectRatio,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: radius,
-        border: Border.all(
-          color: highlighted ? AppColors.gold : Colors.black.withValues(alpha: 0.08),
-          width: highlighted ? 2.5 : 1,
-        ),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 4)),
-          if (highlighted) BoxShadow(color: AppColors.gold.withValues(alpha: 0.6), blurRadius: 18),
+      border: border,
+      highlighted: highlighted,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Padding(
+            padding: EdgeInsets.all(width * 0.03),
+            child: Image.asset(
+              card.imagePath,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+              semanticLabel: cardName(card),
+            ),
+          ),
+          if (dimmed) const ColoredBox(color: Color(0x80120B3A)),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Padding(
-              padding: EdgeInsets.all(width * 0.04),
-              child: Image.asset(card.imagePath, fit: BoxFit.contain, semanticLabel: card.toString()),
-            ),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              color: Colors.black.withValues(alpha: dimmed ? 0.5 : 0),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
 
-/// Where a card will go: an outlined slot, optionally with a hint inside.
-class EmptyCardSlot extends StatelessWidget {
+/// The outline, shadow and gold frame of a card, whatever is on it.
+class CardFrame extends StatelessWidget {
   final double width;
-  final String? label;
-  final IconData? icon;
+  final double border;
+  final Color color;
+  final bool highlighted;
+  final Widget child;
 
-  const EmptyCardSlot({super.key, this.width = 64, this.label, this.icon});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      height: width / PlayingCard.aspectRatio,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(width * 0.1),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 1.4),
-        color: Colors.white.withValues(alpha: 0.04),
-      ),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) Icon(icon, color: Colors.white.withValues(alpha: 0.5), size: width * 0.3),
-            if (label != null)
-              Padding(
-                padding: const EdgeInsets.all(4),
-                child: Text(
-                  label!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 10, height: 1.2),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Elevator floor display: the hand size of the current set with the direction of travel,
-/// and where the set sits in the match.
-class FloorIndicator extends StatelessWidget {
-  final int handSize;
-  final int setNumber;
-  final int totalSets;
-  final bool goingUp;
-  final bool peak;
-
-  const FloorIndicator({
+  const CardFrame({
     super.key,
-    required this.handSize,
-    required this.setNumber,
-    required this.totalSets,
-    required this.goingUp,
-    required this.peak,
+    required this.width,
+    this.border = 3,
+    this.color = Colors.white,
+    this.highlighted = false,
+    required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
-    final arrow =
-        peak ? Icons.unfold_more_rounded : (goingUp ? Icons.arrow_drop_up_rounded : Icons.arrow_drop_down_rounded);
-    return Tooltip(
-      message: 'Mano $setNumber di $totalSets: $handSize ${handSize == 1 ? 'carta' : 'carte'} a testa',
+    final radius = width * 0.12;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      width: width,
+      height: width / PlayingCard.aspectRatio,
+      padding: EdgeInsets.all(border),
+      decoration: BoxDecoration(
+        color: AppColors.ink,
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: highlighted
+            ? const [
+                BoxShadow(color: AppColors.ink, spreadRadius: 6),
+                BoxShadow(color: AppColors.gold, spreadRadius: 3),
+              ]
+            : [BoxShadow(color: AppColors.ink, offset: Offset(0, border))],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular((radius - border).clamp(1, 20)),
+        child: ColoredBox(color: color, child: child),
+      ),
+    );
+  }
+}
+
+/// Tricks taken out of the tricks bet, lit like a lamp: yellow while they can still be reached, green on target, red
+/// once there are too many.
+class BetLamp extends StatelessWidget {
+  final Player player;
+
+  const BetLamp(this.player, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final won = player.roundsWon, bet = player.bet;
+    final (color, ink) = switch (null) {
+      _ when !player.hasBet => (const Color(0xFFAAB4E6), AppColors.ink),
+      _ when won == bet => (AppColors.green, AppColors.ink),
+      _ when won > bet => (AppColors.red, Colors.white),
+      _ => (AppColors.gold, AppColors.ink),
+    };
+    return Semantics(
+      label: player.hasBet ? '$won prese su $bet scommesse' : 'Nessuna scommessa',
+      excludeSemantics: true,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 6, 14, 6),
+        constraints: const BoxConstraints(minWidth: 26),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         decoration: BoxDecoration(
-          color: const Color(0xFF070A1A),
-          borderRadius: BorderRadius.circular(AppRadius.small),
-          border: Border.all(color: AppColors.gold.withValues(alpha: 0.35)),
-          boxShadow: [BoxShadow(color: AppColors.gold.withValues(alpha: 0.12), blurRadius: 16)],
+          color: color,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.ink, width: 2),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(arrow, color: AppColors.gold, size: 28),
-            Text(
-              '$handSize',
-              style: const TextStyle(
-                color: AppColors.gold,
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                fontFeatures: [FontFeature.tabularFigures()],
-                shadows: [Shadow(color: AppColors.goldDeep, blurRadius: 12)],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('MANO', style: TextStyle(color: AppColors.textMuted, fontSize: 10, letterSpacing: 1.4)),
-                Text(
-                  '$setNumber/$totalSets',
-                  style: const TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-          ],
+        child: Text(
+          player.hasBet ? '$won/$bet' : '–',
+          textAlign: TextAlign.center,
+          softWrap: false,
+          style: AppText.show(15, color: ink),
         ),
       ),
     );
   }
 }
 
-/// Three fanned cards, as an illustration on the entry screens.
-class DecorativeCardFan extends StatelessWidget {
-  final double cardWidth;
+/// How a player's mascot feels: pleased with a trick, upset once the bet is lost, focused on their turn.
+Mood moodOf(Player player, {required String? trickWinner}) {
+  if (trickWinner == player.nickname) return Mood.happy;
+  if (player.hasBet && player.roundsWon > player.bet) return Mood.sad;
+  if (player.playerState == PlayerState.BET || player.playerState == PlayerState.PUT) return Mood.focused;
+  return Mood.ok;
+}
 
-  const DecorativeCardFan({super.key, this.cardWidth = 70});
+/// The time left in a turn, as a bar that empties and turns red at the end.
+class TurnClock extends StatefulWidget {
+  final DateTime deadline;
+  final Duration length;
 
-  static const _cards = [
-    CardGame(Seed.CUPS, 1),
-    CardGame(Seed.COINS, 3),
-    CardGame(Seed.SWORDS, 10),
-  ];
+  const TurnClock({super.key, required this.deadline, required this.length});
+
+  @override
+  State<TurnClock> createState() => _TurnClockState();
+}
+
+class _TurnClockState extends State<TurnClock> with SingleTickerProviderStateMixin {
+  // Its value is the share of the turn still left
+  // Not a decoration but a clock: it keeps its pace even with animations turned off
+  late final AnimationController _left =
+      AnimationController(vsync: this, animationBehavior: AnimationBehavior.preserve);
+
+  static final _color = TweenSequence<Color?>([
+    TweenSequenceItem(tween: ColorTween(begin: AppColors.red, end: AppColors.gold), weight: 30),
+    TweenSequenceItem(tween: ConstantTween(AppColors.gold), weight: 70),
+  ]);
+
+  @override
+  void initState() {
+    super.initState();
+    _run();
+  }
+
+  @override
+  void didUpdateWidget(TurnClock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.deadline != widget.deadline || oldWidget.length != widget.length) _run();
+  }
+
+  void _run() {
+    final left = widget.deadline.difference(DateTime.now());
+    _left.value = turnFractionLeft(widget.deadline, widget.length);
+    if (left > Duration.zero) _left.animateBack(0, duration: left);
+  }
+
+  @override
+  void dispose() {
+    _left.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final height = cardWidth / PlayingCard.aspectRatio;
     return SizedBox(
-      width: cardWidth * 2.6,
-      height: height * 1.12,
-      child: Stack(
-        alignment: Alignment.bottomCenter,
-        children: [
-          for (var i = 0; i < _cards.length; i++)
-            Transform.translate(
-              offset: Offset((i - 1) * cardWidth * 0.62, (i == 1 ? -height * 0.06 : 0)),
-              child: Transform.rotate(
-                angle: (i - 1) * 0.22,
-                alignment: Alignment.bottomCenter,
-                child: PlayingCard(card: _cards[i], width: cardWidth),
-              ),
-            ),
-        ],
+      height: 5,
+      child: AnimatedBuilder(
+        animation: _left,
+        builder: (context, _) => FractionallySizedBox(
+          alignment: Alignment.centerLeft,
+          widthFactor: _left.value,
+          child: ColoredBox(color: _color.transform(_left.value) ?? AppColors.gold),
+        ),
       ),
     );
   }

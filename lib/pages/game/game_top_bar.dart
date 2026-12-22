@@ -1,108 +1,157 @@
 import 'package:flutter/material.dart';
-
 import 'package:provider/provider.dart';
 
 import '../../model/game.dart';
+import '../../model/game_rules.dart';
 import '../../model/player_state.dart';
+import '../../state/match_controller.dart';
+import '../../ui/components.dart';
+import '../../ui/floor_dial.dart';
 import '../../ui/game_widgets.dart';
+import '../../ui/suits.dart';
 import '../../ui/theme.dart';
 import '../rules_sheet.dart';
-import '../../state/match_controller.dart';
 
-/// Where the match is (elevator floor), the briscola, and the rules.
+/// The way out and the rules, the floor dial, and the briscola.
 class GameTopBar extends StatelessWidget {
   final Game game;
 
-  const GameTopBar({super.key, required this.game});
+  /// The set on the table: the one before the game's while its results are shown.
+  final int setNumber;
+  final bool short;
+
+  const GameTopBar({super.key, required this.game, required this.setNumber, required this.short});
 
   @override
   Widget build(BuildContext context) {
-    final briscola = game.briscola;
+    final button = short ? 38.0 : 46.0;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
       children: [
-        FloorIndicator(
-          handSize: game.set,
-          setNumber: game.setNumber,
-          totalSets: game.totalSets,
-          goingUp: game.goingUp,
-          peak: game.isPeakSet,
-        ),
-        const Spacer(),
-        Tooltip(
-          message: briscola == null && game.isPeakSet
-              ? 'Mano da ${game.maxHandSize}: la briscola è il seme della prima carta di ogni presa'
-              : 'Briscola',
-          child: Row(
+        SizedBox(
+          width: button * 2 + 6,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              Row(
+                spacing: 6,
                 children: [
-                  const Text('BRISCOLA',
-                      style: TextStyle(color: AppColors.textMuted, fontSize: 10, letterSpacing: 1.4)),
-                  Text(
-                    briscola == null ? (game.isPeakSet ? '1ª carta' : '–') : _seedName(briscola.seed.name),
-                    style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w700),
+                  SquareButton(
+                    icon: Icons.close_rounded,
+                    color: ButtonColor.red,
+                    size: button,
+                    tooltip: 'Abbandona la partita',
+                    onPressed: () => _confirmLeave(context),
+                  ),
+                  SquareButton(
+                    text: '?',
+                    size: button,
+                    tooltip: 'Come si gioca',
+                    onPressed: () => showRulesSheet(context),
                   ),
                 ],
               ),
-              const SizedBox(width: 10),
-              briscola == null
-                  ? const EmptyCardSlot(width: 34, icon: Icons.question_mark_rounded)
-                  : PlayingCard(card: briscola, width: 34, highlighted: true),
+              const SizedBox(height: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Mano $setNumber/${game.totalSets}', style: AppText.body(14, height: 1.15)),
+              ),
             ],
           ),
         ),
-        const SizedBox(width: 4),
-        IconButton(
-          tooltip: 'Come si gioca',
-          onPressed: () => showRulesSheet(context),
-          icon: const Icon(Icons.help_outline_rounded, color: AppColors.textSecondary),
+        Expanded(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: short ? 132 : 178),
+              child: FloorDial(
+                floor: GameRules.handSize(setNumber - 1, game.maxHandSize),
+                topFloor: game.maxHandSize,
+                goingUp: setNumber < game.maxHandSize,
+                setNumber: setNumber,
+                totalSets: game.totalSets,
+              ),
+            ),
+          ),
         ),
-        IconButton(
-          tooltip: 'Abbandona la partita',
-          onPressed: () => _confirmLeave(context),
-          icon: const Icon(Icons.logout_rounded, color: AppColors.textSecondary),
-        ),
+        SizedBox(width: button * 2 + 6, child: Align(alignment: Alignment.topRight, child: _briscola())),
       ],
     );
   }
 
-  Future<void> _confirmLeave(BuildContext context) async {
-    final others = game.players.where((p) => p.playerState != PlayerState.EXIT).length - 1;
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.sheet,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.large)),
-        title: const Text('Abbandonare la partita?'),
-        content: Text(
-          others <= 1
-              ? 'Non potrai rientrare e la partita finirà: vincerà l\'altro giocatore.'
-              : 'Non potrai rientrare. Gli altri giocatori continueranno senza di te.',
-          style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
+  Widget _briscola() {
+    final briscola = game.briscola;
+    final width = short ? 34.0 : 42.0;
+    return Tooltip(
+      message: briscola == null && game.isPeakSet
+          ? 'Mano da ${game.maxHandSize}: la briscola è il seme della prima carta di ogni presa'
+          : 'Briscola',
+      child: Padding(
+        // Room for the gold frame around the card
+        padding: const EdgeInsets.only(top: 6, right: 6),
+        child: Column(
+          children: [
+            if (briscola != null)
+              PlayingCard(card: briscola, width: width, highlighted: true)
+            else
+              CardFrame(
+                width: width,
+                color: AppColors.deep,
+                highlighted: true,
+                child: Center(child: Text('?', style: AppText.show(24))),
+              ),
+            const SizedBox(height: 9),
+            Text(
+              briscola?.seed.label ?? (game.isPeakSet ? '1ª carta' : ''),
+              style: AppText.body(short ? 13 : 14, height: 1.2),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Resta', style: TextStyle(color: AppColors.textPrimary)),
+      ),
+    );
+  }
+
+  Future<void> _confirmLeave(BuildContext context) async {
+    final match = context.read<MatchController>();
+    final others = game.players.where((p) => p.playerState != PlayerState.EXIT).length - 1;
+    final leave = await showPaper<bool>(
+      context,
+      label: 'Abbandonare la partita?',
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Scendi qui?', style: AppText.show(28, color: AppColors.ink)),
+          const SizedBox(height: 8),
+          Text(match.isOffline
+              ? 'La partita contro i bot finisce e i punti si perdono.'
+              : others <= 1
+                  ? 'Non potrai rientrare e vincerà l\'altro giocatore.'
+                  : 'Non potrai rientrare. Gli altri continueranno senza di te.'),
+          const SizedBox(height: 16),
+          Row(
+            spacing: 12,
+            children: [
+              Expanded(
+                child: AppButton(
+                  label: 'Abbandona',
+                  color: ButtonColor.red,
+                  onPressed: () => Navigator.of(context).pop(true),
+                ),
+              ),
+              Expanded(
+                child: AppButton(
+                  label: 'Resta',
+                  color: ButtonColor.green,
+                  onPressed: () => Navigator.of(context).pop(false),
+                ),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Abbandona', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w800)),
-          ),
+          const SizedBox(height: 4),
         ],
       ),
     );
-    if (leave == true && context.mounted) {
-      context.read<MatchController>().leaveGame();
-    }
+    if (leave == true) match.leaveGame();
   }
-
-  static String _seedName(String seed) => switch (seed) {
-        'COINS' => 'Denari',
-        'CUPS' => 'Coppe',
-        'SWORDS' => 'Spade',
-        'STICKS' => 'Bastoni',
-        _ => seed,
-      };
 }

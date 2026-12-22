@@ -1,142 +1,141 @@
-import 'dart:math';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../model/card_game.dart';
 import '../../ui/game_widgets.dart';
-import '../../ui/theme.dart';
 
 /// Your hand as a fan. On your turn, tap a card to lift it and tap again to play it, or drag it onto
-/// the table; cards you may not play (you must follow the lead seed) are dimmed.
+/// the table; cards you may not play (you must follow the lead seed) are dimmed, and shake their head if tapped.
 class HandFan extends StatefulWidget {
   final List<CardGame> cards;
+  final double cardWidth;
   final bool canPlay;
+  final CardGame? lifted;
   final bool Function(CardGame card) isPlayable;
+  final void Function(CardGame card) onLift;
   final void Function(CardGame card) onPlay;
   final void Function(CardGame card) onBlocked;
 
   const HandFan({
     super.key,
     required this.cards,
+    required this.cardWidth,
     required this.canPlay,
+    required this.lifted,
     required this.isPlayable,
+    required this.onLift,
     required this.onPlay,
     required this.onBlocked,
   });
+
+  // Room above the cards for a lifted one, and below them for the ones that lean
+  static const _headroom = 24.0;
+  static const _footroom = 12.0;
+
+  static double heightFor(double cardWidth) => cardWidth / PlayingCard.aspectRatio + _headroom + _footroom;
 
   @override
   State<HandFan> createState() => _HandFanState();
 }
 
-class _HandFanState extends State<HandFan> {
-  CardGame? _selected;
+class _HandFanState extends State<HandFan> with SingleTickerProviderStateMixin {
+  late final AnimationController _shake;
+  CardGame? _shaken;
 
   @override
-  void didUpdateWidget(HandFan oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!widget.canPlay || !widget.cards.contains(_selected)) {
-      _selected = null;
-    }
+  void initState() {
+    super.initState();
+    _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 300));
+  }
+
+  @override
+  void dispose() {
+    _shake.dispose();
+    super.dispose();
   }
 
   void _tap(CardGame card) {
     if (!widget.canPlay) return;
     if (!widget.isPlayable(card)) {
+      setState(() => _shaken = card);
+      _shake.forward(from: 0);
       widget.onBlocked(card);
-      return;
-    }
-    if (_selected == card) {
+    } else if (widget.lifted == card) {
       widget.onPlay(card);
-      setState(() => _selected = null);
     } else {
-      setState(() => _selected = card);
+      widget.onLift(card);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final cards = widget.cards;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final maxWidth = constraints.maxWidth;
-        final n = cards.length;
-        final cardWidth = min(86.0, maxWidth / max(4.2, n * 0.62 + 0.6));
-        final cardHeight = cardWidth / PlayingCard.aspectRatio;
-        final step = n <= 1 ? 0.0 : min(cardWidth * 0.78, (maxWidth - cardWidth - 16) / (n - 1));
-        final total = cardWidth + step * max(0, n - 1);
-        final left0 = (maxWidth - total) / 2;
-        final middle = (n - 1) / 2;
-        final maxAngle = min(0.08, 0.45 / max(1, n));
-
-        return SizedBox(
-          height: cardHeight + 50,
-          child: Stack(
+    final width = widget.cardWidth;
+    final n = cards.length;
+    return SizedBox(
+      height: HandFan.heightFor(width),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final step = math.min(width * 0.86, (constraints.maxWidth - width - 38) / math.max(1, n - 1));
+          return Stack(
             clipBehavior: Clip.none,
             children: [
               for (var i = 0; i < n; i++)
-                _positioned(
-                  card: cards[i],
-                  left: left0 + i * step,
-                  // Cards away from the middle sit lower, like a fan held in hand
-                  bottom: 22 - pow((i - middle) / max(middle, 1), 2) * 12 + (_selected == cards[i] ? 22 : 0),
-                  angle: (i - middle) * maxAngle,
-                  width: cardWidth,
-                ),
-              if (_selected != null)
-                const Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: Text(
-                      'Tocca di nuovo per giocarla',
-                      style: TextStyle(color: AppColors.gold, fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
-                  ),
+                _card(
+                  cards[i],
+                  // Away from the middle, cards sit lower and lean out, like a fan held in hand
+                  fromMiddle: i - (n - 1) / 2,
+                  left: constraints.maxWidth / 2 - width / 2,
+                  step: step,
+                  drop: n > 5 ? 0.8 : 2,
+                  lean: math.min(4, 18 / n) * math.pi / 180,
                 ),
             ],
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
-  Widget _positioned({
-    required CardGame card,
+  Widget _card(
+    CardGame card, {
+    required double fromMiddle,
     required double left,
-    required double bottom,
-    required double angle,
-    required double width,
+    required double step,
+    required double drop,
+    required double lean,
   }) {
     final playable = !widget.canPlay || widget.isPlayable(card);
-    final visual = PlayingCard(
-      card: card,
-      width: width,
-      highlighted: _selected == card,
-      dimmed: !playable,
-    );
+    final lifted = widget.canPlay && widget.lifted == card;
+    final face = PlayingCard(card: card, width: widget.cardWidth, highlighted: lifted, dimmed: !playable);
     return AnimatedPositioned(
       key: ValueKey(card),
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      left: left,
-      bottom: bottom,
-      child: Transform.rotate(
-        angle: angle,
-        alignment: Alignment.bottomCenter,
-        child: GestureDetector(
-          onTap: () => _tap(card),
-          child: Draggable<CardGame>(
-            data: card,
-            maxSimultaneousDrags: widget.canPlay && playable ? 1 : 0,
-            feedback: Material(
-              color: Colors.transparent,
-              child:
-                  Transform.rotate(angle: 0.05, child: PlayingCard(card: card, width: width * 1.1, highlighted: true)),
+      duration: const Duration(milliseconds: 160),
+      left: left + fromMiddle * step,
+      top: HandFan._headroom + fromMiddle * fromMiddle * drop - (lifted ? HandFan._headroom : 0),
+      child: AnimatedBuilder(
+        animation: _shake,
+        builder: (context, child) => Transform.translate(
+          offset: Offset(card == _shaken ? -6 * math.sin(_shake.value * 2 * math.pi) : 0, 0),
+          child: child,
+        ),
+        child: AnimatedScale(
+          duration: const Duration(milliseconds: 160),
+          scale: lifted ? 1.06 : 1,
+          child: Transform.rotate(
+            angle: fromMiddle * lean,
+            alignment: Alignment.bottomCenter,
+            child: Draggable<CardGame>(
+              data: card,
+              maxSimultaneousDrags: widget.canPlay && playable ? 1 : 0,
+              feedback: Transform.scale(scale: 1.08, child: PlayingCard(card: card, width: widget.cardWidth)),
+              childWhenDragging: Opacity(opacity: 0.25, child: face),
+              child: MouseRegion(
+                cursor: widget.canPlay && playable ? SystemMouseCursors.click : MouseCursor.defer,
+                child: GestureDetector(onTap: () => _tap(card), child: face),
+              ),
             ),
-            childWhenDragging: Opacity(opacity: 0.25, child: visual),
-            child: MouseRegion(
-                cursor: widget.canPlay && playable ? SystemMouseCursors.click : MouseCursor.defer, child: visual),
           ),
         ),
       ),

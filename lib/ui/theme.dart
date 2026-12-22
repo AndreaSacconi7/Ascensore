@@ -1,46 +1,82 @@
 import 'package:flutter/material.dart';
 
-/// Colours of the app: a night-blue room, a green felt table and gold for whatever needs attention
-/// (your turn, the briscola, the winner).
+/// Colours of the app: a cartoon lift. Everything has a thick [ink] outline; yellow is "your move", green is a yes or
+/// a bet on target, red is a no or a bet gone wrong.
 class AppColors {
   AppColors._();
 
-  static const backgroundTop = Color(0xFF1B2257);
-  static const background = Color(0xFF0A0F26);
-  static const sheet = Color(0xFF141A3C);
+  /// Outlines, hard shadows, and text on light surfaces.
+  static const ink = Color(0xFF120B3A);
 
-  /// Translucent layers over the background.
-  static const surface = Color(0x14FFFFFF);
-  static const surfaceStrong = Color(0x26FFFFFF);
-  static const border = Color(0x24FFFFFF);
+  static const blue = Color(0xFF2A52F0);
+  static const deep = Color(0xFF1B2AA8);
+  static const gold = Color(0xFFFFD233);
+  static const goldLight = Color(0xFFFFE06A);
+  static const amber = Color(0xFFF5A300);
+  static const red = Color(0xFFFF4B3E);
+  static const redDeep = Color(0xFFC1242F);
+  static const green = Color(0xFF2FD37F);
+  static const greenDeep = Color(0xFF12955A);
+  static const sky = Color(0xFF4CC9FF);
+  static const skyDeep = Color(0xFF1F8FD0);
+  static const royal = Color(0xFF4467F3);
+  static const royalDeep = Color(0xFF2138BD);
+  static const grey = Color(0xFF9AA3CF);
+  static const greyDeep = Color(0xFF6F79AB);
 
-  static const gold = Color(0xFFF5C451);
-  static const goldDeep = Color(0xFFE39A2F);
-  static const onGold = Color(0xFF2A1A00);
+  /// Text on blue: [soft] for descriptions, [faint] for what is not there yet.
+  static const soft = Color(0xFFDCE4FF);
+  static const faint = Color(0xFFAEB9F5);
 
-  static const felt = Color(0xFF1C6E53);
-  static const feltEdge = Color(0xFF0B3A2C);
+  /// The light box of dialogs and forms, and its dividers.
+  static const paper = Color(0xFFEAF0FF);
+  static const paperLine = Color(0xFFC5D0F5);
 
-  static const success = Color(0xFF34D399);
-  static const danger = Color(0xFFF87171);
+  /// Points won and lost, as text on ink.
+  static const gain = Color(0xFF5DF5A4);
+  static const loss = Color(0xFFFF9A8F);
 
-  static const textPrimary = Colors.white;
-  static const textSecondary = Color(0xC7FFFFFF);
-  static const textMuted = Color(0x8AFFFFFF);
+  static const background = blue;
+  static const backgroundGradient = LinearGradient(
+    colors: [Color(0xFF2F74FF), blue, Color(0xFF2130C4)],
+    stops: [0, 0.45, 1],
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+  );
 
-  static const goldGradient = LinearGradient(
-    colors: [Color(0xFFFBDD7E), gold, goldDeep],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+  static const felt = RadialGradient(
+    colors: [Color(0xFF25C877), Color(0xFF12A05E), Color(0xFF0B7A48)],
+    stops: [0, 0.6, 1],
+    center: Alignment(0, -0.1),
+    radius: 0.75,
   );
 }
 
-class AppRadius {
-  AppRadius._();
+class AppText {
+  AppText._();
 
-  static const small = 12.0;
-  static const medium = 18.0;
-  static const large = 28.0;
+  static const showFamily = 'Lilita One';
+  static const bodyFamily = 'Nunito';
+
+  /// The big round lettering: titles, names, numbers, buttons.
+  static TextStyle show(double size, {Color color = Colors.white, double height = 1.1}) => TextStyle(
+        fontFamily: showFamily,
+        fontSize: size,
+        height: height,
+        color: color,
+        fontWeight: FontWeight.w400,
+        letterSpacing: 0,
+      );
+
+  /// Everything that is read as a sentence.
+  static TextStyle body(double size, {Color color = Colors.white, double height = 1.35}) => TextStyle(
+        fontFamily: bodyFamily,
+        fontSize: size,
+        height: height,
+        color: color,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0,
+      );
 }
 
 class AppTheme {
@@ -49,63 +85,53 @@ class AppTheme {
   static ThemeData dark() {
     const scheme = ColorScheme.dark(
       primary: AppColors.gold,
-      onPrimary: AppColors.onGold,
-      secondary: AppColors.success,
-      surface: AppColors.sheet,
-      onSurface: AppColors.textPrimary,
-      error: AppColors.danger,
+      onPrimary: AppColors.ink,
+      secondary: AppColors.green,
+      onSecondary: AppColors.ink,
+      surface: AppColors.deep,
+      onSurface: Colors.white,
+      error: AppColors.redDeep,
     );
-    final base = ThemeData(useMaterial3: true, colorScheme: scheme, brightness: Brightness.dark);
-    final text = base.textTheme.apply(bodyColor: AppColors.textPrimary, displayColor: AppColors.textPrimary);
+    final base = ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      brightness: Brightness.dark,
+      fontFamily: AppText.bodyFamily,
+    );
 
+    // Fields sit on the light box: white, with the same outline as everything else
+    OutlineInputBorder field(Color color) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: color, width: 3),
+        );
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.background,
-      textTheme: text.copyWith(
-        displaySmall: text.displaySmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5),
-        headlineMedium: text.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3),
-        headlineSmall: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-        titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-        titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-        labelLarge: text.labelLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.4),
-        bodyMedium: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
+      textTheme: base.textTheme.copyWith(
+        bodyLarge: AppText.show(22, color: AppColors.ink),
+        bodyMedium: AppText.body(16),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surface,
-        hintStyle: const TextStyle(color: AppColors.textMuted),
-        prefixIconColor: AppColors.textMuted,
-        suffixIconColor: AppColors.textMuted,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.medium),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.medium),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.medium),
-          borderSide: const BorderSide(color: AppColors.gold, width: 1.6),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.medium),
-          borderSide: const BorderSide(color: AppColors.danger),
-        ),
+        fillColor: Colors.white,
+        hintStyle: AppText.show(20, color: AppColors.grey),
+        errorStyle: AppText.body(14, color: AppColors.redDeep),
+        counterStyle: AppText.body(14, color: AppColors.greyDeep),
+        suffixIconColor: AppColors.ink,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        border: field(AppColors.ink),
+        enabledBorder: field(AppColors.ink),
+        focusedBorder: field(AppColors.blue),
+        errorBorder: field(AppColors.redDeep),
+        focusedErrorBorder: field(AppColors.redDeep),
       ),
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.sheet,
-        contentTextStyle: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w500),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.small),
-          side: const BorderSide(color: AppColors.border),
-        ),
+      textSelectionTheme: const TextSelectionThemeData(
+        cursorColor: AppColors.blue,
+        selectionColor: Color(0x664CC9FF),
+        selectionHandleColor: AppColors.blue,
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: AppColors.sheet,
-        showDragHandle: false,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.large))),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(10)),
+        textStyle: AppText.body(13),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.gold),
     );

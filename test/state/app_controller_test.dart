@@ -31,7 +31,8 @@ void main() {
         auth: auth,
         connector: connector.call,
         emailAccounts: emailAccounts,
-        resultDisplayTime: displayTime,
+        trickDisplayTime: displayTime,
+        setResultDisplayTime: displayTime,
         reconnectBackoff: const [Duration(seconds: 1)],
       );
       body(async);

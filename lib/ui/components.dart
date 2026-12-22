@@ -1,10 +1,9 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
+import 'suits.dart';
 import 'theme.dart';
 
-/// Night-blue gradient with two soft glows; every screen sits on it.
+/// The lift shaft every screen is in: bright blue, papered with the four suits.
 class AppBackground extends StatelessWidget {
   final Widget child;
 
@@ -13,167 +12,240 @@ class AppBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [AppColors.backgroundTop, AppColors.background],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        ),
-      ),
-      child: Stack(
-        children: [
-          const Positioned(top: -120, left: -80, child: _Glow(color: Color(0xFF5B6CFF), size: 320)),
-          const Positioned(bottom: -140, right: -100, child: _Glow(color: Color(0xFF1C9C77), size: 360)),
-          Positioned.fill(child: child),
-        ],
-      ),
+      decoration: const BoxDecoration(gradient: AppColors.backgroundGradient),
+      child: Stack(children: [const Positioned.fill(child: SuitWallpaper()), Positioned.fill(child: child)]),
     );
   }
 }
 
-class _Glow extends StatelessWidget {
+/// The building block of the whole look: a box with a thick ink outline that can have a lit top edge ([light]), a
+/// darker base ([base]) and a hard shadow below ([drop], painted outside the box like any shadow).
+class InkBox extends StatelessWidget {
+  final Widget? child;
   final Color color;
-  final double size;
+  final Gradient? gradient;
+  final double border;
+  final double radius;
+  final double light;
+  final Color lightColor;
+  final double base;
+  final Color baseColor;
+  final double drop;
 
-  const _Glow({required this.color, required this.size});
+  /// A thin inner frame, like polished brass.
+  final double ring;
+  final EdgeInsetsGeometry padding;
+
+  /// Cuts [child] to the inside of the outline.
+  final bool clip;
+
+  const InkBox({
+    super.key,
+    this.child,
+    this.color = AppColors.deep,
+    this.gradient,
+    this.border = 3,
+    this.radius = 14,
+    this.light = 0,
+    this.lightColor = const Color(0x70FFFFFF),
+    this.base = 0,
+    this.baseColor = AppColors.amber,
+    this.drop = 0,
+    this.ring = 0,
+    this.padding = EdgeInsets.zero,
+    this.clip = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [color.withValues(alpha: 0.28), color.withValues(alpha: 0)]),
-        ),
-      ),
+    Widget? content = child == null ? null : Padding(padding: padding, child: child);
+    if (clip) content = ClipRRect(borderRadius: BorderRadius.circular(radius - border), child: content);
+    return CustomPaint(
+      painter: _InkBoxPainter(this),
+      child: Padding(padding: EdgeInsets.all(border), child: content),
     );
   }
 }
 
-/// Frosted panel for grouped content.
-class GlassPanel extends StatelessWidget {
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  final double radius;
-  final Color? borderColor;
+class _InkBoxPainter extends CustomPainter {
+  final InkBox box;
 
-  const GlassPanel({
+  const _InkBoxPainter(this.box);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final outer = RRect.fromRectAndRadius(rect, Radius.circular(box.radius));
+    final ink = Paint()..color = AppColors.ink;
+    if (box.drop > 0) canvas.drawRRect(outer.shift(Offset(0, box.drop)), ink);
+    canvas.drawRRect(outer, ink);
+
+    final inner = outer.deflate(box.border);
+    final fill = Paint()..color = box.color;
+    if (box.gradient != null) fill.shader = box.gradient!.createShader(inner.outerRect);
+    canvas.drawRRect(inner, fill);
+
+    // What is left of the inside once it is shifted: a band that follows the rounded corners
+    void band(double dy, Color color) => canvas.drawPath(
+          Path.combine(PathOperation.difference, Path()..addRRect(inner), Path()..addRRect(inner.shift(Offset(0, dy)))),
+          Paint()..color = color,
+        );
+    if (box.base > 0) band(-box.base, box.baseColor);
+    if (box.light > 0) band(box.light, box.lightColor);
+    if (box.ring > 0) canvas.drawDRRect(inner, inner.deflate(box.ring), Paint()..color = AppColors.goldLight);
+  }
+
+  @override
+  bool shouldRepaint(_InkBoxPainter old) {
+    final a = box, b = old.box;
+    return a.color != b.color ||
+        a.gradient != b.gradient ||
+        a.border != b.border ||
+        a.radius != b.radius ||
+        a.light != b.light ||
+        a.lightColor != b.lightColor ||
+        a.base != b.base ||
+        a.baseColor != b.baseColor ||
+        a.drop != b.drop ||
+        a.ring != b.ring;
+  }
+}
+
+/// White lettering with an ink outline, for buttons and big titles.
+class OutlinedText extends StatelessWidget {
+  final String text;
+  final double size;
+  final double stroke;
+  final String? family;
+
+  const OutlinedText(this.text, {super.key, this.size = 18, this.stroke = 5, this.family});
+
+  /// An icon drawn the same way.
+  OutlinedText.icon(IconData icon, {super.key, this.size = 24, this.stroke = 5})
+      : text = String.fromCharCode(icon.codePoint),
+        family = icon.fontFamily;
+
+  @override
+  Widget build(BuildContext context) {
+    var style = AppText.show(size, height: family == null ? 1.15 : 1).copyWith(fontFamily: family);
+    if (family == null) style = style.copyWith(letterSpacing: 0.4);
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeJoin = StrokeJoin.round
+      ..color = AppColors.ink;
+    Text line(TextStyle style) => Text(text, style: style, textAlign: TextAlign.center, softWrap: false);
+    final lettering = Stack(
+      children: [
+        ExcludeSemantics(child: line(style.copyWith(foreground: outline))),
+        line(style),
+      ],
+    );
+    return family == null ? lettering : ExcludeSemantics(child: lettering);
+  }
+}
+
+enum ButtonColor {
+  gold(AppColors.gold, AppColors.amber),
+  green(AppColors.green, AppColors.greenDeep),
+  red(AppColors.red, AppColors.redDeep),
+  blue(AppColors.royal, AppColors.royalDeep),
+  sky(AppColors.sky, AppColors.skyDeep);
+
+  final Color face;
+  final Color base;
+
+  const ButtonColor(this.face, this.base);
+}
+
+/// A thick button that sinks onto its shadow when pressed. Grey with nothing to do.
+class ChunkyButton extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onPressed;
+  final ButtonColor color;
+  final double? width;
+  final double height;
+  final double border;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+
+  /// Keeps the colour while [onPressed] is null, because it is busy rather than unavailable.
+  final bool busy;
+
+  /// For a button that is one choice of several.
+  final bool? selected;
+  final String? semanticLabel;
+
+  const ChunkyButton({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(20),
-    this.radius = AppRadius.large,
-    this.borderColor,
+    required this.onPressed,
+    this.color = ButtonColor.sky,
+    this.width,
+    this.height = 48,
+    this.border = 3,
+    this.radius = 14,
+    this.padding = EdgeInsets.zero,
+    this.busy = false,
+    this.selected,
+    this.semanticLabel,
   });
 
   @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: borderColor ?? AppColors.border),
-          ),
-          child: child,
-        ),
-      ),
-    );
-  }
+  State<ChunkyButton> createState() => _ChunkyButtonState();
 }
 
-enum AppButtonStyle { primary, secondary, ghost }
+class _ChunkyButtonState extends State<ChunkyButton> {
+  static const _travel = 4.0;
 
-/// Pill button. Primary is gold for the main action of a screen; [loading] replaces the label.
-class AppButton extends StatelessWidget {
-  final String label;
-  final VoidCallback? onPressed;
-  final IconData? icon;
-  final AppButtonStyle style;
-  final bool loading;
-  final bool expand;
-  final double height;
-
-  const AppButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.icon,
-    this.style = AppButtonStyle.primary,
-    this.loading = false,
-    this.expand = true,
-    this.height = 56,
-  });
+  bool _pressed = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onPressed != null && !loading;
-    final isPrimary = style == AppButtonStyle.primary;
-    final foreground = isPrimary ? AppColors.onGold : AppColors.textPrimary;
-
-    final content = loading
-        ? SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2.4, color: foreground),
-          )
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[Icon(icon, size: 20, color: foreground), const SizedBox(width: 10)],
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: height < 50 ? 14 : 16,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.6,
-                  ),
-                ),
-              ),
-            ],
-          );
-
-    final decoration = switch (style) {
-      AppButtonStyle.primary => BoxDecoration(
-          gradient: AppColors.goldGradient,
-          borderRadius: BorderRadius.circular(100),
-          boxShadow: [
-            BoxShadow(color: AppColors.gold.withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 8)),
-          ],
-        ),
-      AppButtonStyle.secondary => BoxDecoration(
-          color: AppColors.surfaceStrong,
-          borderRadius: BorderRadius.circular(100),
-          border: Border.all(color: AppColors.border),
-        ),
-      AppButtonStyle.ghost => const BoxDecoration(),
-    };
-
-    return AnimatedOpacity(
-      duration: const Duration(milliseconds: 150),
-      opacity: enabled || loading ? 1 : 0.45,
-      child: DecoratedBox(
-        decoration: decoration,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(100),
-            onTap: enabled ? onPressed : null,
-            child: SizedBox(
-              height: height,
-              width: expand ? double.infinity : null,
+    final enabled = widget.onPressed != null;
+    final live = enabled || widget.busy;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      selected: widget.selected,
+      label: widget.semanticLabel,
+      excludeSemantics: widget.semanticLabel != null,
+      onTap: widget.semanticLabel != null ? widget.onPressed : null,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 80),
+        transform: Matrix4.translationValues(0, _pressed ? _travel : 0, 0),
+        width: widget.width,
+        height: widget.height,
+        foregroundDecoration: _focused
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(widget.radius),
+                border: Border.all(color: Colors.white, width: 3),
+              )
+            : null,
+        child: InkBox(
+          color: live ? widget.color.face : AppColors.grey,
+          border: widget.border,
+          radius: widget.radius,
+          light: 3,
+          base: _pressed ? 4 : 6,
+          baseColor: live ? widget.color.base : AppColors.greyDeep,
+          drop: _pressed ? 0 : _travel,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: Colors.transparent,
+              hoverColor: Colors.white.withValues(alpha: 0.12),
+              focusColor: Colors.transparent,
+              borderRadius: BorderRadius.circular(widget.radius - widget.border),
+              onTap: widget.onPressed,
+              onHighlightChanged: (pressed) => setState(() => _pressed = pressed),
+              onFocusChange: (focused) => setState(() => _focused = focused),
+              // The base takes the bottom of the box: the label sits on the face above it
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: height < 50 ? 18 : 24),
-                child: Center(child: content),
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Padding(padding: widget.padding, child: Center(child: widget.child)),
               ),
             ),
           ),
@@ -183,65 +255,318 @@ class AppButton extends StatelessWidget {
   }
 }
 
-/// The hand-drawn "ASCENSORE" wordmark, in white for the dark background.
-class AppLogo extends StatelessWidget {
-  final double height;
+/// The usual button: a label, or a spinner while [loading].
+class AppButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  final ButtonColor color;
+  final bool loading;
 
-  const AppLogo({super.key, this.height = 44});
+  /// The one big button of the home.
+  final bool big;
 
-  @override
-  Widget build(BuildContext context) {
-    // The artwork is black lettering with a light outline: inverted, the letters turn white and the
-    // outline dark, which reads cleanly on the night-blue background
-    return ColorFiltered(
-      colorFilter: const ColorFilter.matrix([
-        -1, 0, 0, 0, 255, //
-        0, -1, 0, 0, 255, //
-        0, 0, -1, 0, 255, //
-        0, 0, 0, 1, 0, //
-      ]),
-      child: Image.asset('assets/brand/logo.png', height: height, semanticLabel: 'Ascensore'),
-    );
-  }
-}
-
-/// Small rounded label with an icon, for scores, bets and tricks.
-class StatChip extends StatelessWidget {
-  final IconData icon;
-  final String value;
-  final Color color;
-  final String? tooltip;
-
-  const StatChip({
+  const AppButton({
     super.key,
-    required this.icon,
-    required this.value,
-    this.color = AppColors.textSecondary,
-    this.tooltip,
+    required this.label,
+    required this.onPressed,
+    this.color = ButtonColor.gold,
+    this.loading = false,
+    this.big = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final chip = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(100),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 4),
-          Text(value, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
-        ],
-      ),
+    return ChunkyButton(
+      color: color,
+      onPressed: loading ? null : onPressed,
+      busy: loading,
+      height: big ? 76 : 50,
+      border: big ? 4 : 3,
+      radius: big ? 18 : 14,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: loading
+          ? SizedBox.square(
+              dimension: big ? 30 : 22,
+              child: const CircularProgressIndicator(strokeWidth: 4, color: AppColors.ink),
+            )
+          : FittedBox(fit: BoxFit.scaleDown, child: OutlinedText(label, size: big ? 36 : 18, stroke: big ? 6 : 5)),
     );
-    return tooltip == null ? chip : Tooltip(message: tooltip!, child: chip);
   }
 }
 
-/// Keeps forms and menus readable on wide screens.
+/// Small square button with a symbol, for the corners of a screen.
+class SquareButton extends StatelessWidget {
+  final IconData? icon;
+
+  /// Points the icon the other way.
+  final bool mirrored;
+  final String? text;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final ButtonColor color;
+  final double size;
+
+  /// For glyphs that fill little of their box.
+  final double iconScale;
+
+  const SquareButton({
+    super.key,
+    this.icon,
+    this.mirrored = false,
+    this.text,
+    required this.tooltip,
+    required this.onPressed,
+    this.color = ButtonColor.blue,
+    this.size = 48,
+    this.iconScale = 0.54,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      excludeFromSemantics: true,
+      child: ChunkyButton(
+        color: color,
+        onPressed: onPressed,
+        width: size,
+        height: size,
+        semanticLabel: tooltip,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: icon != null
+              ? Transform.flip(flipX: mirrored, child: OutlinedText.icon(icon!, size: size * iconScale))
+              : OutlinedText(text!, size: size * 0.46),
+        ),
+      ),
+    );
+  }
+}
+
+/// Two or more choices in an ink track, the selected one raised and lit.
+class SegmentedSwitch<T> extends StatelessWidget {
+  final List<T> values;
+  final T selected;
+  final String Function(T value) label;
+  final ValueChanged<T> onChanged;
+
+  const SegmentedSwitch({
+    super.key,
+    required this.values,
+    required this.selected,
+    required this.label,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 52,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(16)),
+      child: Row(
+        spacing: 4,
+        children: [for (final value in values) Expanded(child: _segment(value, value == selected))],
+      ),
+    );
+  }
+
+  Widget _segment(T value, bool isSelected) {
+    final text = Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(label(value), style: AppText.show(18, color: isSelected ? AppColors.ink : AppColors.faint)),
+      ),
+    );
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onChanged(value),
+        child: isSelected
+            ? InkBox(
+                color: AppColors.sky,
+                border: 0,
+                radius: 12,
+                light: 3,
+                lightColor: const Color(0x88FFFFFF),
+                base: 4,
+                baseColor: AppColors.skyDeep,
+                child: text,
+              )
+            : text,
+      ),
+    );
+  }
+}
+
+/// A row of numbers to pick one from: how many opponents, how many players.
+class CountPicker extends StatelessWidget {
+  final List<int> values;
+  final int selected;
+  final String unit;
+  final ValueChanged<int> onChanged;
+
+  const CountPicker({
+    super.key,
+    required this.values,
+    required this.selected,
+    required this.unit,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        for (final value in values)
+          ChunkyButton(
+            color: value == selected ? ButtonColor.green : ButtonColor.blue,
+            width: 50,
+            height: 62,
+            selected: value == selected,
+            semanticLabel: '$value $unit',
+            onPressed: () => onChanged(value),
+            child: FittedBox(fit: BoxFit.scaleDown, child: OutlinedText('$value', size: 26)),
+          ),
+      ],
+    );
+  }
+}
+
+/// The name of the game on a brass sign screwed slightly askew.
+class LogoSign extends StatelessWidget {
+  final double width;
+
+  const LogoSign({super.key, required this.width});
+
+  static const _artwork = 1000 / 192;
+
+  /// Height of a sign of this [width], to lay things out around it.
+  static double heightFor(double width) => (width - 48) / _artwork + 34;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget screw() => Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0xFFB86F00),
+            border: Border.all(color: AppColors.ink, width: 2),
+          ),
+        );
+    return Transform.rotate(
+      angle: -0.035,
+      child: SizedBox(
+        width: width,
+        height: heightFor(width),
+        child: InkBox(
+          gradient: const LinearGradient(
+            colors: [Color(0xFFFFE468), AppColors.gold, Color(0xFFFFB81F)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+          border: 4,
+          radius: 18,
+          light: 4,
+          lightColor: const Color(0x88FFFFFF),
+          base: 6,
+          drop: 6,
+          child: Row(
+            children: [
+              const SizedBox(width: 6),
+              screw(),
+              const SizedBox(width: 4),
+              Expanded(child: Image.asset('assets/brand/logo.png', semanticLabel: 'Ascensore')),
+              const SizedBox(width: 4),
+              screw(),
+              const SizedBox(width: 6),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Appears with a bounce.
+class PopIn extends StatelessWidget {
+  final Widget child;
+  final Duration duration;
+
+  const PopIn({super.key, required this.child, this.duration = const Duration(milliseconds: 300)});
+
+  static final _scale = TweenSequence([
+    TweenSequenceItem(tween: Tween(begin: 0.6, end: 1.08), weight: 60),
+    TweenSequenceItem(tween: Tween(begin: 1.08, end: 1.0), weight: 40),
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: duration,
+      builder: (context, t, child) => Transform.scale(scale: _scale.transform(t), child: child),
+      child: child,
+    );
+  }
+}
+
+/// The light box forms and dialogs are written on, in ink.
+class PaperBox extends StatelessWidget {
+  final Widget child;
+
+  const PaperBox({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkBox(
+      color: AppColors.paper,
+      border: 4,
+      radius: 24,
+      drop: 6,
+      clip: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: DefaultTextStyle.merge(
+          style: AppText.body(16, color: AppColors.ink).copyWith(fontWeight: FontWeight.w700),
+          child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens a [PaperBox] in the middle of the screen; a tap outside closes it.
+Future<T?> showPaper<T>(BuildContext context, {required String label, required WidgetBuilder builder}) {
+  return showDialog<T>(
+    context: context,
+    barrierColor: AppColors.ink.withValues(alpha: 0.75),
+    barrierLabel: 'Chiudi',
+    builder: (context) => SafeArea(
+      minimum: const EdgeInsets.all(14),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 370),
+          child: Semantics(
+            scopesRoute: true,
+            namesRoute: true,
+            explicitChildNodes: true,
+            label: label,
+            child:
+                PopIn(duration: const Duration(milliseconds: 220), child: PaperBox(child: Builder(builder: builder))),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Keeps content readable on wide screens.
 class ContentWidth extends StatelessWidget {
   final Widget child;
   final double maxWidth;
@@ -256,27 +581,20 @@ class ContentWidth extends StatelessWidget {
   }
 }
 
-/// Gives [child], a column with spacers, at least the height of the screen, and lets it scroll when it needs
-/// more: on short screens (small phones, landscape) the spacers shrink to nothing instead of the content
-/// overflowing.
-class FillOrScroll extends StatelessWidget {
+/// Centres [child] on the screen, and lets it scroll when it needs more room than there is.
+class CenterOrScroll extends StatelessWidget {
   final Widget child;
   final double maxWidth;
-  final EdgeInsetsGeometry padding;
 
-  const FillOrScroll({super.key, required this.child, this.maxWidth = 440, this.padding = EdgeInsets.zero});
+  const CenterOrScroll({super.key, required this.child, this.maxWidth = 410});
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        child: ContentWidth(
-          maxWidth: maxWidth,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            // Measures the column at its real width, so the spacers get exactly the height left over
-            child: IntrinsicHeight(child: Padding(padding: padding, child: child)),
-          ),
+    return SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          child: ContentWidth(maxWidth: maxWidth, child: child),
         ),
       ),
     );

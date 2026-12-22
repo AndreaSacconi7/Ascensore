@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../authentication_state.dart';
 import '../ui/components.dart';
-import '../ui/game_widgets.dart';
 import '../ui/theme.dart';
 import 'offline_sheet.dart';
 import '../state/session_controller.dart';
@@ -74,153 +73,72 @@ class _LoginPageState extends State<LoginPage> {
       return const LoadingScreen();
     }
 
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-          child: ContentWidth(
+    return CenterOrScroll(
+      maxWidth: 370,
+      child: Column(
+        children: [
+          const LogoSign(width: 280),
+          const SizedBox(height: 22),
+          const Text('Da 1 a 10 carte e ritorno: scommetti, gioca, sali.', textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          PaperBox(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Center(child: DecorativeCardFan(cardWidth: 64)),
-                const SizedBox(height: 24),
-                const Center(child: AppLogo(height: 42)),
-                const SizedBox(height: 10),
-                Text(
-                  'Da 1 a 10 carte e ritorno: scommetti, gioca, sali.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium,
+                SegmentedSwitch<bool>(
+                  values: const [true, false],
+                  selected: _isLoginMode,
+                  label: (login) => login ? 'Accedi' : 'Registrati',
+                  onChanged: (login) => setState(() {
+                    _isLoginMode = login;
+                    _error = null;
+                  }),
                 ),
-                const SizedBox(height: 28),
-                GlassPanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _ModeSwitch(
-                        isLoginMode: _isLoginMode,
-                        onChanged: (login) => setState(() {
-                          _isLoginMode = login;
-                          _error = null;
-                        }),
-                      ),
-                      const SizedBox(height: 20),
-                      TextField(
-                        controller: _emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        autofillHints: const [AutofillHints.email],
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          hintText: 'Email',
-                          prefixIcon: Icon(Icons.alternate_email_rounded),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _passwordController,
-                        obscureText: _obscurePassword,
-                        autofillHints: const [AutofillHints.password],
-                        onSubmitted: (_) => _submit(manager),
-                        decoration: InputDecoration(
-                          hintText: 'Password',
-                          prefixIcon: const Icon(Icons.lock_outline_rounded),
-                          suffixIcon: IconButton(
-                            tooltip: _obscurePassword ? 'Mostra password' : 'Nascondi password',
-                            icon: Icon(_obscurePassword ? Icons.visibility_rounded : Icons.visibility_off_rounded),
-                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                          ),
-                        ),
-                      ),
-                      if (_error != null) ...[
-                        const SizedBox(height: 14),
-                        _ErrorText(_error!),
-                      ],
-                      const SizedBox(height: 20),
-                      AppButton(
-                        label: _isLoginMode ? 'ACCEDI' : 'CREA ACCOUNT',
-                        loading: loading && _submitted,
-                        onPressed: () => _submit(manager),
-                      ),
-                    ],
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(hintText: 'Email'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _passwordController,
+                  obscureText: _obscurePassword,
+                  autofillHints: const [AutofillHints.password],
+                  onSubmitted: (_) => _submit(manager),
+                  decoration: InputDecoration(
+                    hintText: 'Password',
+                    suffixIcon: IconButton(
+                      tooltip: _obscurePassword ? 'Mostra password' : 'Nascondi password',
+                      icon: Icon(_obscurePassword ? Icons.visibility_rounded : Icons.visibility_off_rounded),
+                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                if (_error case final error?) ...[
+                  const SizedBox(height: 10),
+                  Text(error, style: AppText.body(14, color: AppColors.redDeep)),
+                ],
+                const SizedBox(height: 16),
                 AppButton(
-                  label: 'Gioca offline contro i bot',
-                  icon: Icons.smart_toy_rounded,
-                  style: AppButtonStyle.ghost,
-                  onPressed: () => showOfflineSheet(context),
+                  label: _isLoginMode ? 'Accedi' : 'Crea account',
+                  loading: loading && _submitted,
+                  onPressed: () => _submit(manager),
                 ),
+                const SizedBox(height: 4),
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ModeSwitch extends StatelessWidget {
-  final bool isLoginMode;
-  final ValueChanged<bool> onChanged;
-
-  const _ModeSwitch({required this.isLoginMode, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.25),
-        borderRadius: BorderRadius.circular(100),
-      ),
-      child: Row(
-        children: [
-          _segment('Accedi', isLoginMode, () => onChanged(true)),
-          _segment('Registrati', !isLoginMode, () => onChanged(false)),
+          const SizedBox(height: 22),
+          AppButton(
+            label: 'Gioca offline contro i bot',
+            color: ButtonColor.blue,
+            onPressed: () => showOfflineSheet(context),
+          ),
         ],
       ),
-    );
-  }
-
-  Widget _segment(String label, bool selected, VoidCallback onTap) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.surfaceStrong : Colors.transparent,
-            borderRadius: BorderRadius.circular(100),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: selected ? AppColors.textPrimary : AppColors.textMuted,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ErrorText extends StatelessWidget {
-  final String message;
-
-  const _ErrorText(this.message);
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 18),
-        const SizedBox(width: 8),
-        Expanded(child: Text(message, style: const TextStyle(color: AppColors.danger, fontSize: 13))),
-      ],
     );
   }
 }

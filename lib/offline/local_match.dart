@@ -5,14 +5,15 @@ import 'dart:math';
 import '../model/card_game.dart';
 import '../model/game_rules.dart';
 import '../model/seed.dart';
+import '../state/pace.dart';
 import 'bot.dart';
 
 /// A match against computer opponents that runs on the device, with no server.
 ///
 /// It follows the same rules as the server and speaks the same protocol: it receives the commands the
 /// client would send (as JSON) and answers with the same messages, so the client's state, queue and screens
-/// work unchanged. Bots think for [botDelay] before acting, and wait longer after a trick while the client
-/// keeps the cards on screen.
+/// work unchanged. Bots think for [botDelay] before acting, and wait longer while the client is showing a finished
+/// trick, the results of a hand or the ride to the next floor (see [Pace]).
 class LocalMatch {
   LocalMatch({
     required String human,
@@ -21,7 +22,6 @@ class LocalMatch {
     this.maxHandSize = 10,
     Random? random,
     this.botDelay = const Duration(milliseconds: 900),
-    this.resultDisplay = const Duration(seconds: 3),
   })  : _random = random ?? Random(),
         _brain = BotBrain(random) {
     _seats = [
@@ -36,7 +36,6 @@ class LocalMatch {
 
   final int maxHandSize;
   final Duration botDelay;
-  final Duration resultDisplay;
 
   final Random _random;
   final BotBrain _brain;
@@ -49,6 +48,7 @@ class LocalMatch {
   final List<CardGame> _trick = [];
   CardGame? _briscola;
   Timer? _botTimer;
+  _Seat? _thinking;
   bool _over = false;
 
   int get _handSize => GameRules.handSize(_setIndex, maxHandSize);
@@ -63,7 +63,7 @@ class LocalMatch {
       seat.state = 'WAIT';
       _emit('PLAYER_STATE_UPDATE', {'nickname': seat.name, 'playerState': 'WAIT'});
     }
-    _giveTurn(_order.first, 'BET');
+    _giveTurn(_order.first, 'BET', after: _ride);
   }
 
   /// A command from the human player, as JSON (SET_BET, PUT_CARD, LEAVE_GAME_REQUEST).
@@ -80,6 +80,13 @@ class LocalMatch {
       case 'LEAVE_GAME_REQUEST':
         dispose();
     }
+  }
+
+  /// The human moved on before the results of the hand were due to disappear: a bot waiting for that starts now.
+  void resultSeen() {
+    final bot = _thinking;
+    if (_over || bot == null || !(_botTimer?.isActive ?? false)) return;
+    _think(bot, _ride);
   }
 
   void dispose() {
@@ -160,7 +167,7 @@ class LocalMatch {
       'nextRoundNumber': _round,
       'nextPlayerOrderAndTaken': {for (final s in _order) s.name: s.tricks},
     });
-    _giveTurn(_order.first, 'PUT', afterResult: true);
+    _giveTurn(_order.first, 'PUT', after: Pace.trick);
   }
 
   void _completeSet() {
@@ -189,7 +196,7 @@ class LocalMatch {
       'nextPlayerOrderAndScore': {for (final s in _order) s.name: s.score},
     });
     _emitHandAndBriscola();
-    _giveTurn(_order.first, 'BET', afterResult: true);
+    _giveTurn(_order.first, 'BET', after: Pace.setResult + _ride);
   }
 
   void _endMatch() {
@@ -202,14 +209,20 @@ class LocalMatch {
 
   ///// Turns /////
 
-  void _giveTurn(_Seat seat, String state, {bool afterResult = false}) {
+  // [after] is how long the client is busy showing something before the turn really starts
+  void _giveTurn(_Seat seat, String state, {Duration after = Duration.zero}) {
     seat.state = state;
     _emit('PLAYER_STATE_UPDATE', {'nickname': seat.name, 'playerState': state});
-    if (seat.isBot) {
-      _botTimer?.cancel();
-      _botTimer = Timer(botDelay + (afterResult ? resultDisplay : Duration.zero), () => _botPlays(seat));
-    }
+    if (seat.isBot) _think(seat, after);
   }
+
+  void _think(_Seat bot, Duration after) {
+    _thinking = bot;
+    _botTimer?.cancel();
+    _botTimer = Timer(after + botDelay, () => _botPlays(bot));
+  }
+
+  Duration get _ride => Pace.ride(toTop: _isPeakSet);
 
   void _endTurn(_Seat seat) {
     seat.state = 'WAIT';

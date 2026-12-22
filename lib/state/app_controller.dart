@@ -8,6 +8,7 @@ import '../network/game_connection.dart';
 import '../network/server_link.dart';
 import 'match_controller.dart';
 import 'message_inbox.dart';
+import 'pace.dart';
 import 'session_controller.dart';
 
 /// Root of the client state. It wires together:
@@ -21,11 +22,12 @@ class AppController extends ChangeNotifier {
     required AuthService auth,
     required GameConnector connector,
     this.emailAccounts = emailAccountsEnabled,
-    Duration resultDisplayTime = const Duration(seconds: 3),
+    Duration trickDisplayTime = Pace.trick,
+    Duration setResultDisplayTime = Pace.setResult,
     List<Duration>? reconnectBackoff,
     Duration heartbeatInterval = const Duration(seconds: 10),
   }) {
-    _inbox = MessageInbox(pauseTime: resultDisplayTime, apply: (message) => message.execute(this));
+    _inbox = MessageInbox(apply: (message) => message.execute(this));
     session = SessionController(
       auth: auth,
       connector: connector,
@@ -39,7 +41,13 @@ class AppController extends ChangeNotifier {
       reconnectBackoff: reconnectBackoff,
       heartbeatInterval: heartbeatInterval,
     );
-    match = MatchController(inbox: _inbox, sendToServer: session.send, nickname: () => session.nickname);
+    match = MatchController(
+      inbox: _inbox,
+      sendToServer: session.send,
+      nickname: () => session.nickname,
+      trickDisplayTime: trickDisplayTime,
+      setResultDisplayTime: setResultDisplayTime,
+    );
     session.addListener(_updateScreen);
     match.addListener(_updateScreen);
   }

@@ -1,125 +1,133 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../model/player.dart';
 import '../../model/player_state.dart';
+import '../../model/seed.dart';
 import '../../ui/components.dart';
 import '../../ui/game_widgets.dart';
+import '../../ui/mascot.dart';
+import '../../ui/sounds.dart';
 import '../../ui/theme.dart';
+import 'seating.dart';
 
-/// An opponent: avatar (glowing on their turn), name, score, bet and tricks taken.
-class OpponentTile extends StatelessWidget {
+/// An opponent: mascot, name, score and bet. The tile turns white on their turn, and the bet pops out as they make it.
+class OpponentTile extends StatefulWidget {
   final Player player;
+  final Seed mascot;
+  final String? trickWinner;
 
-  const OpponentTile({super.key, required this.player});
+  const OpponentTile({super.key, required this.player, required this.mascot, required this.trickWinner});
 
   @override
-  Widget build(BuildContext context) {
-    final state = player.playerState;
-    final left = state == PlayerState.EXIT;
-    final status = switch (state) {
-      PlayerState.BET => 'scommette…',
-      PlayerState.PUT => 'gioca…',
-      PlayerState.EXIT => 'ha lasciato',
-      _ => null,
-    };
-
-    return GlassPanel(
-      padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
-      radius: AppRadius.medium,
-      borderColor: status != null && !left ? AppColors.gold.withValues(alpha: 0.6) : null,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PlayerAvatar(
-            nickname: player.nickname,
-            size: 34,
-            active: state == PlayerState.BET || state == PlayerState.PUT,
-            faded: left,
-            turnDeadline: player.turnDeadline,
-            turnLength: player.turnLength,
-            bot: player.isBot,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            player.nickname,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-          ),
-          SizedBox(
-            height: 15,
-            child: status == null
-                ? null
-                : Text(status, style: TextStyle(fontSize: 11, color: left ? AppColors.danger : AppColors.gold)),
-          ),
-          const SizedBox(height: 2),
-          PlayerStats(player: player, compact: true),
-        ],
-      ),
-    );
-  }
+  State<OpponentTile> createState() => _OpponentTileState();
 }
 
-/// Score, bet and tricks taken, kept live by the player's notifiers.
-class PlayerStats extends StatelessWidget {
-  final Player player;
-  final bool compact;
-
-  const PlayerStats({super.key, required this.player, this.compact = false});
+class _OpponentTileState extends State<OpponentTile> {
+  late bool _hadBet = widget.player.hasBet;
+  int _announced = 0;
 
   @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([player.scoreNotifier, player.betNotifier, player.roundsWonNotifier]),
-      builder: (context, _) {
-        final bet = player.hasBet ? '${player.bet}' : '–';
-        final onTarget = player.hasBet && player.roundsWon == player.bet;
-        final over = player.hasBet && player.roundsWon > player.bet;
-        final tricksColor = over ? AppColors.danger : (onTarget ? AppColors.success : AppColors.textSecondary);
-        if (compact) {
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _InlineStat(icon: Icons.star_rounded, value: '${player.score}', color: AppColors.gold),
-              const SizedBox(width: 10),
-              _InlineStat(icon: Icons.style_rounded, value: '${player.roundsWon}/$bet', color: tricksColor),
-            ],
-          );
-        }
-        return Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 4,
-          runSpacing: 4,
-          children: [
-            StatChip(icon: Icons.star_rounded, value: '${player.score}', color: AppColors.gold, tooltip: 'Punti'),
-            StatChip(
-              icon: Icons.style_rounded,
-              value: '${player.roundsWon}/$bet',
-              color: tricksColor,
-              tooltip: 'Prese / scommessa',
-            ),
-          ],
-        );
-      },
-    );
+  void didUpdateWidget(OpponentTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Players are updated in place, so the last state seen is remembered here
+    final hasBet = widget.player.hasBet;
+    if (hasBet && !_hadBet) {
+      context.read<Sounds>().play(Sound.card);
+      final announcement = ++_announced;
+      Future<void>.delayed(const Duration(milliseconds: 1200), () {
+        if (mounted && announcement == _announced) setState(() => _announced = 0);
+      });
+    }
+    _hadBet = hasBet;
   }
-}
-
-class _InlineStat extends StatelessWidget {
-  final IconData icon;
-  final String value;
-  final Color color;
-
-  const _InlineStat({required this.icon, required this.value, required this.color});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    final player = widget.player;
+    final left = player.playerState == PlayerState.EXIT;
+    final onTurn = isOnTurn(player);
+    final ink = onTurn ? AppColors.ink : Colors.white;
+    final deadline = player.turnDeadline, length = player.turnLength;
+    return Stack(
+      clipBehavior: Clip.none,
       children: [
-        Icon(icon, size: 13, color: color),
-        const SizedBox(width: 3),
-        Text(value, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w800)),
+        InkBox(
+          color: onTurn ? Colors.white : AppColors.deep,
+          drop: 3,
+          clip: true,
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 3, 6, 5),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    Row(
+                      spacing: 7,
+                      children: [
+                        MascotAvatar(
+                          widget.mascot,
+                          size: 36,
+                          mood: moodOf(player, trickWinner: widget.trickWinner),
+                          faded: left,
+                        ),
+                        Expanded(
+                          child: Text(
+                            player.nickname,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.show(17, color: left ? AppColors.faint : ink),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(
+                      height: 25,
+                      child: Row(
+                        spacing: 4,
+                        children: [
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(left ? 'uscito' : '${player.score} pt',
+                                  style: AppText.body(14, color: left ? AppColors.loss : ink, height: 1.2)),
+                            ),
+                          ),
+                          if (!left) FittedBox(fit: BoxFit.scaleDown, child: BetLamp(player)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (onTurn && deadline != null && length != null)
+                Positioned(left: 0, right: 0, bottom: 0, child: TurnClock(deadline: deadline, length: length)),
+            ],
+          ),
+        ),
+        if (_announced > 0)
+          Positioned(
+            left: -20,
+            right: -20,
+            bottom: -26,
+            child: Center(
+              child: PopIn(
+                key: ValueKey(_announced),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.ink, width: 3),
+                  ),
+                  child: Text('${player.bet}!', style: AppText.show(18, color: AppColors.ink)),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

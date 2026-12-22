@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -18,7 +18,7 @@ import 'state/session_controller.dart';
 import 'ui/components.dart';
 import 'ui/theme.dart';
 
-/// Shared background, the page for the current screen, server notices as snackbars,
+/// Shared background, the page for the current screen, server notices as toasts,
 /// and a banner while the connection is being restored.
 class AppWrapper extends StatefulWidget {
   const AppWrapper({super.key});
@@ -29,6 +29,10 @@ class AppWrapper extends StatefulWidget {
 
 class _AppWrapperState extends State<AppWrapper> {
   MatchController? _match;
+
+  String? _notice;
+  int _notices = 0;
+  Timer? _noticeTimer;
 
   @override
   void initState() {
@@ -50,15 +54,20 @@ class _AppWrapperState extends State<AppWrapper> {
   @override
   void dispose() {
     _match?.removeListener(_showNotice);
+    _noticeTimer?.cancel();
     super.dispose();
   }
 
   void _showNotice() {
     final notice = _match?.consumeNotice();
     if (notice == null || !mounted) return;
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(notice)));
+    setState(() {
+      _notice = notice;
+      _notices++;
+    });
+    _noticeTimer?.cancel();
+    // Long enough to read it
+    _noticeTimer = Timer(Duration(milliseconds: 1500 + 40 * notice.length), () => setState(() => _notice = null));
   }
 
   @override
@@ -74,11 +83,11 @@ class _AppWrapperState extends State<AppWrapper> {
         child: Stack(
           children: [
             AnimatedSwitcher(
-              duration: const Duration(milliseconds: 350),
-              switchInCurve: Curves.easeOutCubic,
+              duration: const Duration(milliseconds: 250),
               child: KeyedSubtree(key: ValueKey(screen), child: _buildScreen(screen)),
             ),
             if (linkState == LinkState.reconnecting && !offline) const _ReconnectingBanner(),
+            if (_notice case final notice?) _Toast(key: ValueKey(_notices), notice),
           ],
         ),
       ),
@@ -110,41 +119,58 @@ class _ReconnectingBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Positioned(
-      top: 0,
-      left: 0,
-      right: 0,
-      child: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(100),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 18),
-                  decoration: BoxDecoration(
-                    color: const Color(0xCC8A4B0F),
-                    borderRadius: BorderRadius.circular(100),
-                    border: Border.all(color: AppColors.gold.withValues(alpha: 0.5)),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      ),
-                      SizedBox(width: 12),
-                      Text(
-                        'Connessione persa · riconnessione…',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
+    // Over the buttons at the top, which still work
+    return IgnorePointer(
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: SafeArea(
+          minimum: const EdgeInsets.all(8),
+          child: InkBox(
+            color: AppColors.gold,
+            drop: 4,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 10,
+              children: [
+                const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 3, color: AppColors.ink),
                 ),
+                Flexible(
+                  child: Text('Bloccati tra due piani: mi ricollego…', style: AppText.show(16, color: AppColors.ink)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A short message over the lower part of the screen, clear of the hand of cards.
+class _Toast extends StatelessWidget {
+  final String text;
+
+  const _Toast(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Align(
+        alignment: const Alignment(0, 0.55),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.9),
+          child: Semantics(
+            liveRegion: true,
+            child: PopIn(
+              duration: const Duration(milliseconds: 250),
+              child: InkBox(
+                color: AppColors.red,
+                drop: 4,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Text(text, textAlign: TextAlign.center, style: AppText.show(17, height: 1.15)),
               ),
             ),
           ),

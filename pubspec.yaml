@@ -38,6 +38,8 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.6
+  audioplayers: ^6.7.1
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:
@@ -65,6 +67,16 @@ flutter:
   assets:
     - assets/cards/
     - assets/brand/
+    - assets/sounds/
+
+  # From Google Fonts, under the SIL Open Font License (texts in assets/fonts)
+  fonts:
+    - family: Lilita One
+      fonts:
+        - asset: assets/fonts/LilitaOne-Regular.ttf
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

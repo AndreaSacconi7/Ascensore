@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../ui/components.dart';
-import '../ui/theme.dart';
+import '../model/seed.dart';
 import '../state/session_controller.dart';
+import '../state/settings.dart';
+import '../ui/components.dart';
+import '../ui/mascot.dart';
+import '../ui/theme.dart';
 
 /// The account is now in use on another device; nothing reconnects until the player asks.
 class SessionReplacedPage extends StatelessWidget {
@@ -11,45 +14,37 @@ class SessionReplacedPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final manager = context.read<SessionController>();
-    final textTheme = Theme.of(context).textTheme;
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ContentWidth(
+    final session = context.read<SessionController>();
+    final mascot = context.select<Settings, Seed>((s) => s.mascot);
+    return CenterOrScroll(
+      maxWidth: 370,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(height: 190, child: Mascot(mascot, mood: Mood.sad)),
+          const SizedBox(height: 16),
+          PaperBox(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 84,
-                    height: 84,
-                    decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.surfaceStrong),
-                    child: const Icon(Icons.devices_other_rounded, size: 42, color: AppColors.gold),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text('Stai giocando su un altro dispositivo',
-                    textAlign: TextAlign.center, style: textTheme.headlineSmall),
+                Text('Stai giocando altrove', style: AppText.show(28, color: AppColors.ink)),
                 const SizedBox(height: 8),
-                Text(
-                  'Il tuo profilo è stato aperto altrove, quindi qui ci siamo disconnessi. '
-                  'Se giochi qui, l\'altro dispositivo verrà disconnesso.',
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyMedium?.copyWith(height: 1.4),
+                const Text(
+                  'Il tuo profilo è aperto su un altro dispositivo, quindi qui ci siamo disconnessi. '
+                  'Se giochi qui, l\'altro verrà disconnesso.',
                 ),
-                const SizedBox(height: 28),
-                AppButton(label: 'GIOCA QUI', icon: Icons.phone_iphone_rounded, onPressed: manager.playHere),
+                const SizedBox(height: 16),
+                AppButton(label: 'Gioca qui', onPressed: session.playHere),
                 const SizedBox(height: 12),
-                if (manager.canSignOut)
-                  AppButton(label: 'Esci', style: AppButtonStyle.secondary, onPressed: manager.logOut)
+                if (session.canSignOut)
+                  AppButton(label: 'Esci', color: ButtonColor.blue, onPressed: session.logOut)
                 else
-                  AppButton(label: 'Torna al menu', style: AppButtonStyle.secondary, onPressed: manager.leaveReplaced),
+                  AppButton(label: 'Torna al menu', color: ButtonColor.blue, onPressed: session.leaveReplaced),
+                const SizedBox(height: 4),
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }
