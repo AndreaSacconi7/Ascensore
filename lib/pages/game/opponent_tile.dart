@@ -6,10 +6,10 @@ import '../../model/player_state.dart';
 import '../../model/seed.dart';
 import '../../ui/components.dart';
 import '../../ui/game_widgets.dart';
-import '../../ui/mascot.dart';
 import '../../ui/sounds.dart';
 import '../../ui/theme.dart';
 import 'seating.dart';
+import 'special_cards.dart';
 
 /// An opponent: mascot, name, score and bet. The tile turns white on their turn, and the bet pops out as they make it.
 class OpponentTile extends StatefulWidget {
@@ -64,25 +64,36 @@ class _OpponentTileState extends State<OpponentTile> {
                   mainAxisSize: MainAxisSize.min,
                   spacing: 4,
                   children: [
-                    Row(
-                      spacing: 7,
-                      children: [
-                        MascotAvatar(
-                          widget.mascot,
-                          size: 36,
-                          mood: moodOf(player, trickWinner: widget.trickWinner),
-                          faded: left,
-                        ),
-                        Expanded(
-                          child: Text(
-                            player.nickname,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.show(17, color: left ? AppColors.faint : ink),
+                    LayoutBuilder(builder: (context, constraints) {
+                      final avatar = PlayerAvatar(
+                        player: player,
+                        mascot: widget.mascot,
+                        size: 36,
+                        mood: moodOf(player, trickWinner: widget.trickWinner),
+                        faded: left,
+                      );
+                      final marks = player.specialCount > 0 ? ChargedMarks(player) : null;
+                      // With three opponents on the smallest phones the name needs all the room beside the portrait
+                      final narrow = constraints.maxWidth < 90;
+                      return Row(
+                        spacing: narrow ? 4 : 7,
+                        children: [
+                          if (narrow && marks != null)
+                            Stack(children: [avatar, Positioned(left: 0, top: 0, child: marks)])
+                          else
+                            avatar,
+                          Expanded(
+                            child: Text(
+                              player.nickname,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.show(narrow ? 15 : 17, color: left ? AppColors.faint : ink),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                          if (!narrow && marks != null) marks,
+                        ],
+                      );
+                    }),
                     SizedBox(
                       height: 25,
                       child: Row(

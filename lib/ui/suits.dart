@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../model/seed.dart';
+import 'theme.dart';
 
 /// The four suits as characters: how each is called and coloured.
 extension SuitLook on Seed {
@@ -112,6 +113,42 @@ void paintSuitIcon(Canvas canvas, Seed seed, {required Paint fill, Paint? stroke
     canvas.drawPath(path, fill);
     if (stroke != null) canvas.drawPath(path, stroke);
   }
+}
+
+/// The drawing of a suit in its colour, outlined.
+class SuitIcon extends StatelessWidget {
+  final Seed seed;
+  final double size;
+
+  const SuitIcon(this.seed, {super.key, required this.size});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(painter: _SuitPainter(seed), size: Size.square(size));
+}
+
+class _SuitPainter extends CustomPainter {
+  final Seed seed;
+
+  const _SuitPainter(this.seed);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24, size.height / 24);
+    paintSuitIcon(
+      canvas,
+      seed,
+      fill: Paint()..color = seed.color,
+      stroke: Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = AppColors.ink,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SuitPainter old) => old.seed != seed;
 }
 
 /// Wallpaper of the four suits, behind every screen.

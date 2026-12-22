@@ -5,16 +5,22 @@ import 'package:provider/provider.dart';
 
 import '../../model/game.dart';
 import '../../model/game_rules.dart';
+import '../../model/my_self_player.dart';
 import '../../model/player.dart';
+import '../../model/player_state.dart';
 import '../../model/seed.dart';
 import '../../model/set_result_animation_state.dart';
+import '../../model/special_card.dart';
 import '../../state/match_controller.dart';
 import '../../state/pace.dart';
 import '../../ui/components.dart';
+import '../../ui/drawings.dart';
 import '../../ui/game_widgets.dart';
 import '../../ui/mascot.dart';
 import '../../ui/sounds.dart';
+import '../../ui/special_card_view.dart';
 import '../../ui/theme.dart';
+import 'special_cards.dart';
 
 enum _Plate { none, results, ride }
 
@@ -23,7 +29,7 @@ enum _Plate { none, results, ride }
 class LiftDoors extends StatefulWidget {
   final MatchController match;
   final Game game;
-  final Player me;
+  final MySelfPlayer me;
   final Map<String, Seed> mascots;
 
   const LiftDoors({super.key, required this.match, required this.game, required this.me, required this.mascots});
@@ -43,7 +49,12 @@ class _LiftDoorsState extends State<LiftDoors> {
   bool get _hasResult => widget.match.lastSetResult != SetResultAnimationState.none;
 
   // Someone has already bet: the player is coming back to a hand in progress, or others are quicker
-  bool get _handStarted => widget.game.round > 0 || widget.game.players.any((p) => p.hasBet || p.playedCard != null);
+  bool get _handStarted =>
+      widget.game.round > 0 ||
+      widget.game.players.any((p) => p.hasBet || p.playedCard != null) ||
+      // Or a special card comes before the bets
+      widget.match.specialInUse != null ||
+      widget.me.playerState == PlayerState.SPECIAL;
 
   @override
   void initState() {
@@ -79,7 +90,7 @@ class _LiftDoorsState extends State<LiftDoors> {
   void _closeOnResults() {
     _shut = true;
     _plate = _Plate.none;
-    _after(_Door.travel, () {
+    _after(ClosedDoors.travel, () {
       _plate = _Plate.results;
       final won = widget.match.lastSetResult == SetResultAnimationState.win;
       context.read<Sounds>().play(won ? Sound.bell : Sound.miss);
@@ -121,9 +132,13 @@ class _LiftDoorsState extends State<LiftDoors> {
                     child: PopIn(
                       key: ValueKey((_plate, setNumber)),
                       duration: const Duration(milliseconds: 250),
-                      child: _BrassPlate(
+                      child: BrassPlate(
                         child: _plate == _Plate.ride
-                            ? _RidePlate(setNumber: setNumber, maxHandSize: widget.game.maxHandSize)
+                            ? _RidePlate(
+                                setNumber: setNumber,
+                                maxHandSize: widget.game.maxHandSize,
+                                specialCards: widget.game.specialCards,
+                              )
                             : _ResultsPlate(
                                 match: widget.match, game: widget.game, me: widget.me, mascots: widget.mascots),
                       ),
@@ -143,6 +158,9 @@ class ClosedDoors extends StatelessWidget {
   final bool shut;
 
   const ClosedDoors({super.key, this.shut = true});
+
+  /// The time they take to close or open.
+  static const travel = Duration(milliseconds: 360);
 
   @override
   Widget build(BuildContext context) {
@@ -169,12 +187,10 @@ class _Door extends StatelessWidget {
 
   const _Door({required this.shut, required this.left});
 
-  static const travel = Duration(milliseconds: 360);
-
   @override
   Widget build(BuildContext context) {
     return AnimatedSlide(
-      duration: travel,
+      duration: ClosedDoors.travel,
       curve: const Cubic(0.6, 0, 0.6, 1),
       offset: Offset(shut ? 0 : (left ? -1.02 : 1.02), 0),
       child: RepaintBoundary(child: CustomPaint(painter: _DoorPainter(left: left), size: Size.infinite)),
@@ -230,10 +246,11 @@ class _DoorPainter extends CustomPainter {
   bool shouldRepaint(_DoorPainter old) => old.left != left;
 }
 
-class _BrassPlate extends StatelessWidget {
+/// What is written on the closed doors.
+class BrassPlate extends StatelessWidget {
   final Widget child;
 
-  const _BrassPlate({required this.child});
+  const BrassPlate({super.key, required this.child});
 
   @override
   Widget build(BuildContext context) {
@@ -258,8 +275,9 @@ class _BrassPlate extends StatelessWidget {
 class _RidePlate extends StatelessWidget {
   final int setNumber;
   final int maxHandSize;
+  final bool specialCards;
 
-  const _RidePlate({required this.setNumber, required this.maxHandSize});
+  const _RidePlate({required this.setNumber, required this.maxHandSize, required this.specialCards});
 
   static const _digit = 130.0;
 
@@ -325,7 +343,7 @@ class _RidePlate extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             top
-                ? 'Niente briscola fissa: decide la prima carta di ogni presa.'
+                ? '${specialCards ? 'Carte speciali tutte cariche! ' : ''}La briscola la decide la prima carta di ogni presa.'
                 : '${floor == 1 ? '1 carta' : '$floor carte'} a testa, mano $setNumber di $totalSets',
             textAlign: TextAlign.center,
             style: AppText.body(16, color: AppColors.soft),
@@ -340,7 +358,7 @@ class _RidePlate extends StatelessWidget {
 class _ResultsPlate extends StatelessWidget {
   final MatchController match;
   final Game game;
-  final Player me;
+  final MySelfPlayer me;
   final Map<String, Seed> mascots;
 
   const _ResultsPlate({required this.match, required this.game, required this.me, required this.mascots});
@@ -350,6 +368,7 @@ class _ResultsPlate extends StatelessWidget {
     final won = match.lastSetResult == SetResultAnimationState.win;
     final ranking = game.players.where((p) => match.lastSetDeltas.containsKey(p.nickname)).toList()
       ..sort((a, b) => b.score.compareTo(a.score));
+    final recharged = me.specials.where((held) => held.waitBefore > 0).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -357,11 +376,50 @@ class _ResultsPlate extends StatelessWidget {
           liveRegion: true,
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(won ? 'Din don! Centrata' : 'Bloccato tra i piani', style: AppText.show(32)),
+            child: Text(
+              won
+                  ? 'Din don! Centrata'
+                  : me.effect == SpecialCard.brake
+                      ? 'Freno tirato!'
+                      : 'Bloccato tra i piani',
+              style: AppText.show(32),
+            ),
           ),
         ),
         const SizedBox(height: 14),
         for (final player in ranking) ...[_row(player), const SizedBox(height: 8)],
+        if (match.lastSetCoins > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 6,
+              children: [
+                Drawing.icon(GameIcon.coin, size: 26),
+                Text('+${match.lastSetCoins}', style: AppText.show(17, color: const Color(0xFFFFE468))),
+              ],
+            ),
+          ),
+        if (recharged.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 6),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                spacing: 18,
+                children: [
+                  for (final held in recharged)
+                    Row(
+                      spacing: 8,
+                      children: [
+                        ChargingCard(held, width: 40),
+                        Text(held.isCharged ? 'Carica!' : 'Ancora ${held.wait}', style: AppText.show(17)),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
         const SizedBox(height: 6),
         AppButton(
           label: '${game.setNumber <= game.maxHandSize ? 'Sali al' : 'Scendi al'} ${game.set}',
@@ -383,7 +441,11 @@ class _ResultsPlate extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
-          MascotAvatar(mascots[player.nickname] ?? Seed.COINS, mood: delta > 0 ? Mood.happy : Mood.sad),
+          PlayerAvatar(
+            player: player,
+            mascot: mascots[player.nickname] ?? Seed.COINS,
+            mood: delta > 0 ? Mood.happy : Mood.sad,
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -400,7 +462,7 @@ class _ResultsPlate extends StatelessWidget {
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
               child: Text(
-                '${delta > 0 ? '+' : '−'}${delta.abs()}',
+                '${delta > 0 ? '+' : (delta < 0 ? '−' : '')}${delta.abs()}',
                 style: AppText.show(22, color: delta > 0 ? AppColors.gain : AppColors.loss),
               ),
             ),

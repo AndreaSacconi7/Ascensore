@@ -9,6 +9,7 @@ import 'package:ascensore_client/message/server_message.dart';
 import 'package:ascensore_client/model/card_game.dart';
 import 'package:ascensore_client/model/player_state.dart';
 import 'package:ascensore_client/model/seed.dart';
+import 'package:ascensore_client/model/special_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 String message(String type, Map<String, dynamic> executable) =>
@@ -16,7 +17,7 @@ String message(String type, Map<String, dynamic> executable) =>
 
 void main() {
   test('every message type the server sends has a decoder', () {
-    const samples = {
+    const samples = <String, Map<String, dynamic>>{
       'PLAYER_INFO_RESPONSE': {'nickname': 'alice', 'isLogged': true, 'needsNickname': false, 'inMatch': false},
       'JOIN_GAME_RESPONSE': {'nickname': 'alice', 'isJoined': true, 'playersPerMatch': 3},
       'WAITING_ROOM_UPDATE': {
@@ -53,7 +54,43 @@ void main() {
       },
       'PLAYER_EXIT_GAME': {'nickname': 'bob'},
       'TEXT_MESSAGE': {'text': 'It is not your turn to play'},
-      'INFO_AFTER_RECONNECTION': {'set': 3, 'round': 1, 'scores': {}, 'bets': {}, 'roundsWon': {}, 'playedCards': {}},
+      'INFO_AFTER_RECONNECTION': {
+        'set': 3,
+        'round': 1,
+        'scores': <String, dynamic>{},
+        'bets': <String, dynamic>{},
+        'roundsWon': <String, dynamic>{},
+        'playedCards': <String, dynamic>{}
+      },
+      'SPECIAL_CARDS_UPDATE': {
+        'cards': [
+          {'card': 'swap', 'wait': 2}
+        ],
+        'charged': {'alice': 0},
+        'counts': {'alice': 1},
+      },
+      'SPECIAL_CARD_USED': {'nickname': 'bob', 'card': 'brake'},
+      'SHOWN_HAND': {
+        'nickname': 'bob',
+        'cards': [
+          {'seed': 'CUPS', 'value': 1}
+        ]
+      },
+      'PROGRESS_UPDATE': {
+        'trophies': 0,
+        'coins': 0,
+        'owned': ['brake'],
+        'deck': ['brake'],
+        'loads': [],
+        'claimed': [],
+        'shopCards': ['joker'],
+        'shopMillisLeft': 1000,
+        'isAnswer': false,
+      },
+      'MATCH_REWARDS': {'trophies': -10, 'coins': 15, 'liftFull': false},
+      'LEADERBOARD': {'players': [], 'place': 1, 'trophies': 0},
+      'SESSION_REPLACED': {},
+      'PONG': {},
     };
     samples.forEach((type, executable) {
       expect(decodeServerMessage(message(type, executable)), isNotNull, reason: type);
@@ -93,6 +130,28 @@ void main() {
     final update = decodeServerMessage(message('PLAYER_STATE_UPDATE', {'nickname': 'bob', 'playerState': 'EXIT'}))
         as PlayerStateUpdate;
     expect(update.playerState, PlayerState.EXIT);
+  });
+
+  test('reconnection info carries what the special cards have left behind', () {
+    final info = decodeServerMessage(message('INFO_AFTER_RECONNECTION', {
+      'set': 4,
+      'round': 0,
+      'scores': {},
+      'bets': {},
+      'betsPlaced': 2,
+      'roundsWon': {},
+      'playedCards': {},
+      'special': {
+        'usedInHand': true,
+        'effects': {'bob': 'brake'},
+        'bannedBets': {'alice': 3},
+        'freePlayer': 'bob',
+      },
+    })) as InfoAfterReconnection;
+    final special = info.special!;
+    expect((info.betsPlaced, special.usedInHand, special.freePlayer), (2, true, 'bob'));
+    expect(special.effects, {'bob': SpecialCard.brake});
+    expect(special.bannedBets, {'alice': 3});
   });
 
   test('reconnection info carries the cards on the table', () {

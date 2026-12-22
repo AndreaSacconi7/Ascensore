@@ -43,6 +43,7 @@ class StatusPill extends StatelessWidget {
   }
 
   (String?, bool) _describe() {
+    if (me.playerState == PlayerState.GIVE && me.roundsWon > me.bet) return ('Presa di troppo: la cedi?', true);
     final winner = game.trickWinner;
     if (winner != null) {
       return winner == me.nickname ? ('Presa tua!', true) : ('Presa di $winner', false);

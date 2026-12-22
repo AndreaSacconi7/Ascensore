@@ -1,4 +1,5 @@
 import 'package:ascensore_client/app.dart';
+import 'package:ascensore_client/pages/game/special_cards.dart';
 import 'package:ascensore_client/state/app_controller.dart';
 import 'package:ascensore_client/state/app_providers.dart';
 import 'package:ascensore_client/state/match_controller.dart';
@@ -91,8 +92,114 @@ void main() {
       expect(find.text('Bloccato tra i piani'), findsOneWidget);
       expect(tester.takeException(), isNull, reason: 'results');
       await send(tester, 'END_GAME', {
-        'gameResult': {'carol': 10, 'dave': 10, 'andrea': -10, 'un_nome_lungo_16': 10}
+        'gameResult': {'carol': 10, 'dave': 10, 'un_nome_lungo_16': 10, 'andrea': -10}
       });
+      await tester.pump(Pace.setResult);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('I premi arrivano'), findsOneWidget);
+      await send(tester, 'MATCH_REWARDS', {'trophies': 40, 'coins': 340, 'load': 'suitcase', 'liftFull': false});
+      expect(find.text('+340'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'the rewards');
+      await close(tester);
+    });
+  }
+
+  for (final MapEntry(key: name, value: size) in sizes.entries) {
+    testWidgets('the special cards fit on $name', (tester) async {
+      await startMatch(tester, size);
+      void fits(String what) => expect(tester.takeException(), isNull, reason: what);
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder.last);
+        await tester.tap(finder.last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      Future<void> specials(Map<String, int> waits) async {
+        await send(tester, 'SPECIAL_CARDS_UPDATE', {
+          'cards': [
+            for (final MapEntry(key: card, value: wait) in waits.entries) {'card': card, 'wait': wait},
+          ],
+          'charged': {'un_nome_lungo_16': 2, 'carol': 1, 'dave': 0, 'andrea': 2},
+          'counts': {'un_nome_lungo_16': 2, 'carol': 2, 'dave': 2, 'andrea': 2},
+        });
+      }
+
+      // The tenth hand, with the most cards to choose from
+      await send(tester, 'INFO_AFTER_RECONNECTION', {
+        'set': 10,
+        'round': 0,
+        'setsPlayed': 9,
+        'maxHandSize': 10,
+        'scores': {'andrea': -110},
+        'bets': <String, int>{},
+        'roundsWon': <String, int>{},
+        'playedCards': <String, dynamic>{},
+      });
+      await send(tester, 'HAND_UPDATE', {
+        'cards': [
+          for (var value = 1; value <= 9; value++) card('CUPS', value),
+          {...card('COINS', 1), 'wild': true},
+        ],
+      });
+      await specials({'swap': 0, 'joker': 0});
+      await send(tester, 'PLAYER_STATE_UPDATE', {'nickname': 'andrea', 'playerState': 'SPECIAL'});
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Prima delle scommesse'), findsOneWidget);
+      fits('before the bets');
+      final buttons = find.byType(SpecialButton);
+      await tap(buttons.first);
+      expect(find.text('Con chi?'), findsOneWidget);
+      fits('choosing an opponent');
+      await tester.pump(const Duration(seconds: 20));
+      expect(find.text('Con chi?'), findsOneWidget, reason: 'the clock waits while a card is being read');
+      await tap(find.byTooltip('Chiudi'));
+
+      await specials({'outOfOrder': 0, 'joker': 0});
+      await send(tester, 'PLAYER_STATE_UPDATE', {'nickname': 'andrea', 'playerState': 'BET'});
+      await tap(buttons.first);
+      expect(find.text('Quale numero?'), findsOneWidget);
+      fits('forbidding a number');
+      await send(tester, 'PLAYER_STATE_UPDATE', {'nickname': 'andrea', 'playerState': 'WAIT'});
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Quale numero?'), findsNothing, reason: 'the time is up: the match goes on without the card');
+      await send(tester, 'PLAYER_STATE_UPDATE', {'nickname': 'andrea', 'playerState': 'BET'});
+      await send(tester, 'SPECIAL_CARD_USED',
+          {'nickname': 'un_nome_lungo_16', 'card': 'outOfOrder', 'target': 'andrea', 'bet': 3});
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Non puoi dire 3'), findsWidgets);
+      fits('announcing a card');
+      await tester.pump(Pace.special);
+      expect(find.text('10 e 3 sono fuori servizio'), findsOneWidget, reason: 'the last to bet has one already');
+      fits('betting with two numbers forbidden');
+
+      await send(tester, 'PLAYER_STATE_UPDATE', {'nickname': 'andrea', 'playerState': 'PUT'});
+      await tap(buttons.last);
+      expect(find.text('Quale carta trasformi?'), findsOneWidget);
+      fits('the joker');
+      await tap(find.text('Trasforma'));
+      expect(find.text('Quale carta trasformi?'), findsNothing);
+      expect(connector.last.sentTypes, contains('USE_SPECIAL_CARD'));
+
+      await send(tester, 'SHOWN_HAND', {
+        'nickname': 'carol',
+        'cards': [for (var value = 1; value <= 10; value++) card('SWORDS', value)],
+      });
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Le carte di carol'), findsOneWidget);
+      fits('the peephole');
+      await tester.pump(Pace.shownHand);
+      await tester.pump();
+      expect(find.text('Le carte di carol'), findsNothing);
+
+      await send(tester, 'SPECIAL_CARD_USED', {'nickname': 'andrea', 'card': 'joker'});
+      await tester.pump(Pace.special);
+      await specials({'outOfOrder': 0, 'joker': 4});
+      await finishFirstHand(tester);
+      await tester.pump(Pace.lastTrick);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Ancora 4'), findsOneWidget);
+      fits('results with a card recharging');
       await close(tester);
     });
   }

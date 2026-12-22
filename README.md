@@ -32,24 +32,20 @@ At the start of every set each player **bets exactly how many tricks they will t
 - **No sign-up** — like most mobile games, the first online match creates an anonymous Supabase profile tied to the device and the player only picks a nickname; the access token is sent to the game server, which verifies it independently. Email accounts (for saving a profile across devices) are implemented but switched off for now (`lib/config.dart`)
 - **2, 3 or 4 players** — pick the match size in the menu; a waiting room shows who has joined and the free seats, and you can leave the queue
 - **Offline against bots** — 1 to 3 computer opponents, no connection or account needed: a local engine with the same rules speaks the server's protocol, so the whole client (state, queue, screens) runs unchanged
+- **Classic or special matches** — in special ones each player brings two of the ten special cards (trade hands, double the points, forbid a bet, …), online and offline
+- **Trophies, coins, packs and collection** — won online and kept by the server with the account: packs ("carichi") that open after some hours, a daily shop, a building to climb with trophies, and a leaderboard
 - **Turn timer** — a ring around the player on turn empties as their time runs out (red in the last 10 s); when it expires the server plays for them
 - **One device per account** — opening the game elsewhere disconnects this device, which then offers to play here again
 - **Leave at any time** — after a confirmation; the others play on without you (with two players, the other one wins)
 - **Public nicknames** — unique, chosen on the first online match; nothing else about the player is shown to others
 - **Automatic login** — the profile is restored and refreshed when the game opens
 - **Reconnection** — a dropped connection is retried with backoff while a banner shows the state; the server keeps the seat for 60 seconds and replays the table (hand, briscola, bets, tricks, cards on the table, whose turn it is)
-- **Server-authoritative state** — the client never changes game state optimistically; it validates moves locally for instant feedback (must follow suit, last-bidder constraint) and applies only what the server confirms
+- **Server-authoritative state** — the client never changes game state optimistically; it validates moves locally for instant feedback (must follow suit, last-bidder constraint) and applies only what the server confirms. The same goes for coins, packs, cards and trophies: the device keeps just a copy to show while offline (`lib/state/progress.dart`)
 - **Elevator floor indicator** — the current hand size with its direction of travel and the set number (e.g. *5 ▲, 5/19*)
 - Tap-to-lift or drag-and-drop cards; cards you may not play (you must follow the lead seed) are dimmed
 - Betting happens on the table itself, with your hand in view below; the one bet the last player may not make is crossed out
 - The trick winner's card glows before the table is cleared; points won or lost pop up at the end of each set
 - Rules sheet in-app; responsive layout for phones, tablets and desktop browsers
-
-## Roadmap
-
-- **Special abilities** *(planned)* — power-up cards that let players make special moves during a game:
-  - **Swap** *(Uno-style reverse card)* — exchange your hand with another player's
-  - **Joker** — play a card with a value of your choice
 
 ## Architecture
 

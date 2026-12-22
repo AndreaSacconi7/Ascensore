@@ -34,6 +34,6 @@ Future<void> main() async {
     connector: () => WebSocketGameConnection.connect(_serverUrl),
   );
   final settings = Settings();
-  await settings.load();
+  await Future.wait([settings.load(), app.progress.load()]);
   runApp(AppProviders(app: app, settings: settings, sounds: AssetSounds(settings), child: const AscensoreApp()));
 }

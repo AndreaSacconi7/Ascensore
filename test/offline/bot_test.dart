@@ -19,7 +19,9 @@ void main() {
     for (var i = 0; i < 500; i++) {
       final cards = deck(random);
       final hand = cards.sublist(0, 1 + random.nextInt(10));
-      final forbidden = random.nextBool() ? random.nextInt(hand.length + 1) : null;
+      // The last to bet has one, and an opponent's special card may add another
+      final forbidden = {for (var i = random.nextInt(3); i > 0; i--) random.nextInt(hand.length + 1)};
+      if (forbidden.length > hand.length) continue;
       final bet = bot.chooseBet(
         hand: hand,
         briscola: random.nextBool() ? Seed.values[random.nextInt(4)] : null,
@@ -27,7 +29,7 @@ void main() {
         forbidden: forbidden,
       );
       expect(bet, inInclusiveRange(0, hand.length));
-      expect(bet, isNot(forbidden));
+      expect(forbidden, isNot(contains(bet)));
     }
   });
 

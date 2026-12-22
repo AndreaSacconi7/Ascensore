@@ -64,6 +64,9 @@ class WaitingView extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
           ),
+          const SizedBox(height: 10),
+          // The only one there is online for now
+          const Center(child: InkTag('Modalità Classica', size: 16)),
           const SizedBox(height: 20),
           for (var row = 0; row < size; row += 2) ...[
             Row(

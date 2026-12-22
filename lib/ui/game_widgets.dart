@@ -52,9 +52,31 @@ class PlayingCard extends StatelessWidget {
               semanticLabel: cardName(card),
             ),
           ),
+          if (card.wild) Positioned(left: width * 0.03, bottom: width * 0.02, child: _WildStar(size: width * 0.38)),
           if (dimmed) const ColoredBox(color: Color(0x80120B3A)),
         ],
       ),
+    );
+  }
+}
+
+/// The mark of a card made by a joker, on the side that the next card in the hand leaves free.
+class _WildStar extends StatelessWidget {
+  final double size;
+
+  const _WildStar({required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: const Color(0xFF9A45F0),
+        border: Border.all(color: AppColors.ink, width: 2),
+      ),
+      child: Icon(Icons.star_rounded, size: size * 0.72, color: Colors.white),
     );
   }
 }

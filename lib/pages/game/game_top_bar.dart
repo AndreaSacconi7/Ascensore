@@ -124,10 +124,10 @@ class GameTopBar extends StatelessWidget {
           Text('Scendi qui?', style: AppText.show(28, color: AppColors.ink)),
           const SizedBox(height: 8),
           Text(match.isOffline
-              ? 'La partita contro i bot finisce e i punti si perdono.'
+              ? 'La partita offline finisce qui.'
               : others <= 1
-                  ? 'Non potrai rientrare e vincerà l\'altro giocatore.'
-                  : 'Non potrai rientrare. Gli altri continueranno senza di te.'),
+                  ? 'Non potrai rientrare, vincerà l\'altro giocatore e perdi fino a 10 trofei.'
+                  : 'Non potrai rientrare. Gli altri continueranno senza di te e perdi fino a 10 trofei.'),
           const SizedBox(height: 16),
           Row(
             spacing: 12,

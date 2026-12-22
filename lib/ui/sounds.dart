@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../state/settings.dart';
 
 /// The noises of the lift and of the cards, one file each in `assets/sounds`.
-enum Sound { bell, card, tap, ride, trick, miss }
+enum Sound { bell, card, tap, ride, trick, miss, special }
 
 /// Plays nothing: tests and previews use it as it is.
 class Sounds {

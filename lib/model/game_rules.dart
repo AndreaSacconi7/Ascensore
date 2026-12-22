@@ -30,19 +30,21 @@ class GameRules {
   static int strength(CardGame card) => switch (card.value) { 1 => 12, 3 => 11, _ => card.value };
 
   /// Index, in play order, of the card that takes the trick: the highest briscola if any was played,
-  /// otherwise the highest card of the lead seed. Mirrors the server, which has the final word.
-  static int trickWinnerIndex(List<CardGame> trick, Seed? briscola) {
-    var winner = 0;
-    for (var i = 1; i < trick.length; i++) {
-      final challenger = trick[i];
-      final current = trick[winner];
-      final beats = challenger.seed == current.seed
-          ? strength(challenger) > strength(current)
-          : briscola != null && challenger.seed == briscola;
-      if (beats) winner = i;
+  /// otherwise the highest card of the lead seed. Of two equal cards (a joker can make one) the first played wins.
+  /// Leaving out the card at [except] gives the runner-up. Mirrors the server, which has the final word.
+  static int trickWinnerIndex(List<CardGame> trick, Seed? briscola, {int? except}) {
+    int power(CardGame card) =>
+        strength(card) + (card.seed == briscola ? 40 : (card.seed == trick.first.seed ? 20 : 0));
+    var winner = -1;
+    for (var i = 0; i < trick.length; i++) {
+      if (i != except && (winner < 0 || power(trick[i]) > power(trick[winner]))) winner = i;
     }
     return winner;
   }
+
+  /// The player holds cards they may not play, because they must follow the lead seed.
+  static bool mustFollow({required CardGame? leadCard, required List<CardGame> hand}) =>
+      hand.any((card) => !isValidCard(leadCard: leadCard, hand: hand, card: card));
 
   /// The bet the last player may not make, or null if this player is not last to bet.
   static int? forbiddenBet({

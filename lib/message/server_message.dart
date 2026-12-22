@@ -8,13 +8,19 @@ import 'executable_in_client.dart';
 import 'hand_update.dart';
 import 'info_after_reconnection.dart';
 import 'join_game_response.dart';
+import 'leaderboard.dart';
+import 'match_rewards.dart';
 import 'played_card_update.dart';
 import 'player_exit_game.dart';
 import 'player_info_response.dart';
 import 'player_state_update.dart';
 import 'pong.dart';
+import 'progress_update.dart';
 import 'session_replaced.dart';
 import 'setted_bet_update.dart';
+import 'shown_hand.dart';
+import 'special_card_used.dart';
+import 'special_cards_update.dart';
 import 'starting_game.dart';
 import 'text_message.dart';
 import 'waiting_room_update.dart';
@@ -40,6 +46,12 @@ final Map<String, _Decoder> _decoders = {
   'PLAYER_EXIT_GAME': PlayerExitGame.fromJson,
   'TEXT_MESSAGE': TextMessage.fromJson,
   'INFO_AFTER_RECONNECTION': InfoAfterReconnection.fromJson,
+  'SPECIAL_CARDS_UPDATE': SpecialCardsUpdate.fromJson,
+  'SPECIAL_CARD_USED': SpecialCardUsed.fromJson,
+  'SHOWN_HAND': ShownHand.fromJson,
+  'PROGRESS_UPDATE': ProgressUpdate.fromJson,
+  'MATCH_REWARDS': MatchRewards.fromJson,
+  'LEADERBOARD': Leaderboard.fromJson,
 };
 
 /// Parses {"messageType": ..., "executable": {...}}; returns null for unknown types.

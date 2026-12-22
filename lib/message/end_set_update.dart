@@ -12,10 +12,14 @@ class EndSetUpdate implements ExecutableInClient {
   /// Sets completed so far; null from servers that do not send it.
   final int? setsPlayed;
 
+  /// Coins for the bets that were exact, in an online match.
+  final Map<String, int> coins;
+
   EndSetUpdate.fromJson(Map<String, dynamic> json)
       : nextPlayerOrderAndScore = intMap(json['nextPlayerOrderAndScore']),
         nextSetNumber = json['nextSetNumber'] as int,
-        setsPlayed = json['setsPlayed'] as int?;
+        setsPlayed = json['setsPlayed'] as int?,
+        coins = intMap(json['coins']);
 
   @override
   void execute(AppController app) => app.match.handleEndSetUpdate(this);

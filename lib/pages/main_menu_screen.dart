@@ -1,19 +1,32 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../state/app_controller.dart';
-import '../state/match_controller.dart';
-import '../state/session_controller.dart';
-import '../state/settings.dart';
+import '../state/progress.dart';
 import '../ui/components.dart';
-import '../ui/mascot.dart';
+import '../ui/drawings.dart';
+import '../ui/sounds.dart';
 import '../ui/theme.dart';
-import 'mascot_lift.dart';
-import 'rules_sheet.dart';
+import 'menu/collection_page.dart';
+import 'menu/delivery.dart';
+import 'menu/home_page.dart';
+import 'menu/palace_page.dart';
+import 'menu/shop_page.dart';
 
-/// The home: pick a mascot in the lift, choose who to play against, and go.
+enum _Tab {
+  shop('Shop', GameIcon.shop),
+  home('Home', GameIcon.home),
+  collection('Collezione', GameIcon.collection);
+
+  final String label;
+  final GameIcon icon;
+
+  const _Tab(this.label, this.icon);
+}
+
+/// The menu: home, shop and collection, with the bar to move between them. The building opens from the home.
 class MainMenuScreen extends StatefulWidget {
   const MainMenuScreen({super.key});
 
@@ -22,178 +35,212 @@ class MainMenuScreen extends StatefulWidget {
 }
 
 class _MainMenuScreenState extends State<MainMenuScreen> {
-  late int _players = context.read<MatchController>().matchSize;
-  late int _bots = context.read<MatchController>().offlineBots;
-  // Against the bots by default: someone opening the link can play at once instead of waiting alone in a queue
-  bool _offline = true;
+  _Tab _tab = _Tab.home;
+  bool _palace = false;
+  Delivery? _delivery;
 
-  // The least the page needs to show the lift too; on shorter screens it scrolls
-  static const _minHeight = 540.0;
+  // A load reaches the top by itself: the bell rings, and the home has something new
+  late final Timer _clock;
+  late bool _hadArrived = _hasArrived;
+
+  bool get _hasArrived {
+    final progress = context.read<Progress>(), climbing = progress.climbing;
+    return climbing != null && progress.hasArrived(climbing);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _hadArrived;
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      context.read<Progress>().refreshShop();
+      final arrived = _hasArrived;
+      if (arrived == _hadArrived) return;
+      if (arrived) context.read<Sounds>().play(Sound.bell);
+      setState(() => _hadArrived = arrived);
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    super.dispose();
+  }
+
+  void _open(_Tab tab, {bool palace = false}) {
+    if (tab != _tab || palace != _palace) context.read<Sounds>().play(Sound.card);
+    setState(() {
+      _tab = tab;
+      _palace = palace;
+    });
+  }
+
+  // The server may answer after a match has taken the place of the menu
+  void _deliver(Delivery delivery) {
+    if (mounted) setState(() => _delivery = delivery);
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Creating the profile and connecting before the first online match
-    final joining = context.select<AppController, bool>((app) => app.joining);
-    return SafeArea(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final screen = constraints.biggest;
-          // Phones held sideways and wide, short windows: the lift beside the choices
-          final sideBySide = screen.width >= 700 && screen.height < 600;
-          final height = math.max(screen.height, sideBySide ? 300.0 : _minHeight);
-          return SingleChildScrollView(
-            child: SizedBox(
-              height: height,
-              child: ContentWidth(
-                maxWidth: sideBySide ? 860 : 440,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
-                  child: sideBySide
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 24,
-                          children: [
-                            const Expanded(child: MascotLift()),
-                            Expanded(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [const _TopRow(), _choices(joining: joining)],
-                              ),
-                            ),
-                          ],
-                        )
-                      : Column(
-                          children: [
-                            const _TopRow(),
-                            SizedBox(height: (height * 0.03).clamp(14, 28)),
-                            const Expanded(child: MascotLift()),
-                            SizedBox(height: (height * 0.024).clamp(12, 22)),
-                            _choices(joining: joining),
-                          ],
-                        ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _choices({required bool joining}) {
-    final match = context.read<MatchController>();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SegmentedSwitch<bool>(
-          values: const [true, false],
-          selected: _offline,
-          label: (offline) => offline ? 'Contro i bot' : 'Online',
-          onChanged: (offline) => setState(() => _offline = offline),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          spacing: 12,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(_offline ? 'Avversari' : 'Giocatori', style: AppText.body(14)),
-                const SizedBox(height: 4),
-                CountPicker(
-                  values: _offline ? const [1, 2, 3] : const [2, 3, 4],
-                  selected: _offline ? _bots : _players,
-                  unit: _offline ? 'avversari' : 'giocatori',
-                  onChanged: (count) => setState(() => _offline ? _bots = count : _players = count),
-                ),
-              ],
-            ),
-            Expanded(
-              child: AppButton(
-                label: 'GIOCA',
-                big: true,
-                loading: !_offline && joining,
-                onPressed: () => _offline
-                    ? match.playOffline(bots: _bots)
-                    : context.read<AppController>().playOnline(players: _players),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// Who is playing, the sound, the rules, and the way out (only for email accounts: an anonymous profile is never signed
-/// out of).
-class _TopRow extends StatelessWidget {
-  const _TopRow();
-
-  @override
-  Widget build(BuildContext context) {
-    final session = context.read<SessionController>();
-    final settings = context.watch<Settings>();
-    final nickname = context.select<SessionController, String?>((s) => s.nickname);
-    final canSignOut = context.select<SessionController, bool>((s) => s.canSignOut);
-    return SizedBox(
-      height: 52,
-      child: Row(
-        spacing: 8,
+    final hasNews = context.select<Progress, bool>((p) => p.hasNews);
+    final atHome = _tab == _Tab.home && !_palace;
+    // On a phone held sideways the bar takes one line
+    final slim = MediaQuery.sizeOf(context).height < 480;
+    final barHeight = (slim ? 46.0 : 70.0) + MediaQuery.paddingOf(context).bottom;
+    return PopScope(
+      canPop: atHome,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _open(_Tab.home);
+      },
+      child: Stack(
         children: [
-          Expanded(
-            child: SizedBox.expand(
-              child: InkBox(
-                light: 3,
-                lightColor: const Color(0x26FFFFFF),
-                drop: 4,
-                padding: const EdgeInsets.fromLTRB(3, 0, 10, 0),
-                child: Row(
-                  spacing: 9,
-                  children: [
-                    MascotAvatar(settings.mascot),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              nickname ?? 'Tu',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppText.show(nickname == null ? 17 : 20),
-                            ),
-                          ),
-                          // No profile yet: nothing to fill in until the first online match
-                          if (nickname == null)
-                            Flexible(
-                              child: Text(
-                                'Il nome lo scegli online',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppText.body(12, color: AppColors.soft, height: 1.2),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
+          Positioned.fill(
+            bottom: barHeight,
+            child: switch (_tab) {
+              _Tab.shop => ShopPage(onDelivery: _deliver),
+              _Tab.collection => const CollectionPage(),
+              _Tab.home when _palace => PalacePage(onBack: () => _open(_Tab.home), onDelivery: _deliver),
+              _Tab.home => HomePage(
+                  onPalace: () => _open(_Tab.home, palace: true),
+                  onCollection: () => _open(_Tab.collection),
+                  onDelivery: _deliver,
                 ),
+            },
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: _Bar(selected: _tab, height: barHeight, slim: slim, homeNews: hasNews, onSelect: _open),
+          ),
+          if (_delivery case final delivery?)
+            Positioned.fill(
+              child: DeliveryView(
+                key: ObjectKey(delivery),
+                delivery: delivery,
+                onDone: () => setState(() => _delivery = null),
               ),
             ),
-          ),
-          SquareButton(
-            icon: settings.sound ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-            tooltip: settings.sound ? 'Spegni i suoni' : 'Accendi i suoni',
-            onPressed: () => settings.sound = !settings.sound,
-          ),
-          SquareButton(text: '?', tooltip: 'Come si gioca', onPressed: () => showRulesSheet(context)),
-          if (canSignOut) SquareButton(icon: Icons.logout_rounded, tooltip: 'Esci', onPressed: session.logOut),
         ],
       ),
     );
   }
+}
+
+/// The bar at the bottom: the open tab is a lift door that rises above it.
+class _Bar extends StatelessWidget {
+  final _Tab selected;
+  final double height;
+  final bool slim;
+  final bool homeNews;
+  final void Function(_Tab tab) onSelect;
+
+  const _Bar({
+    required this.selected,
+    required this.height,
+    required this.slim,
+    required this.homeNews,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final rise = slim ? 8.0 : 14.0;
+    return Stack(
+      children: [
+        Positioned(left: 0, right: 0, bottom: 0, height: height, child: const ColoredBox(color: AppColors.ink)),
+        SizedBox(
+          height: height + rise,
+          child: ContentWidth(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(8, 0, 8, MediaQuery.paddingOf(context).bottom),
+              child: Row(
+                spacing: 4,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final tab in _Tab.values)
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(top: tab == selected ? 0 : rise),
+                        child: _tab(tab),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _tab(_Tab tab) {
+    final open = tab == selected;
+    final news = tab == _Tab.home && homeNews;
+    final icon = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Drawing.icon(tab.icon, size: slim ? 24 : (open ? 38 : 32)),
+        if (news) Positioned(right: slim ? -5 : -13, top: -5, child: const NewsDot()),
+      ],
+    );
+    final label = Text(tab.label, style: AppText.show(15, color: open ? AppColors.ink : AppColors.faint));
+    final content = Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Flex(
+          direction: slim ? Axis.horizontal : Axis.vertical,
+          spacing: slim ? 8 : 3,
+          children: [icon, label],
+        ),
+      ),
+    );
+    return Tappable(
+      label: '${tab.label}${news ? ', novità' : ''}',
+      selected: open,
+      onTap: () => onSelect(tab),
+      child: open ? CustomPaint(painter: const _DoorTabPainter(), child: content) : content,
+    );
+  }
+}
+
+class _DoorTabPainter extends CustomPainter {
+  const _DoorTabPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = Radius.circular(math.min(40, size.height * 0.6));
+    final outer = RRect.fromRectAndCorners(Offset.zero & size, topLeft: radius, topRight: radius);
+    final inner = RRect.fromLTRBAndCorners(
+      4,
+      4,
+      size.width - 4,
+      size.height,
+      topLeft: radius - const Radius.circular(4),
+      topRight: radius - const Radius.circular(4),
+    );
+    canvas
+      ..drawRRect(outer, Paint()..color = AppColors.ink)
+      ..drawRRect(
+        inner,
+        Paint()
+          ..shader = const LinearGradient(
+            colors: [Color(0xFFFFE468), AppColors.gold],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ).createShader(inner.outerRect),
+      )
+      // Lit from above, like the buttons
+      ..drawPath(
+        Path.combine(
+          PathOperation.difference,
+          Path()..addRRect(inner),
+          Path()..addRRect(inner.shift(const Offset(0, 4))),
+        ),
+        Paint()..color = const Color(0x88FFFFFF),
+      );
+  }
+
+  @override
+  bool shouldRepaint(_DoorTabPainter old) => false;
 }

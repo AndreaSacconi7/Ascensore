@@ -2,7 +2,7 @@ import 'package:ascensore_client/pages/choose_nickname_page.dart';
 import 'package:ascensore_client/pages/game/waiting_view.dart';
 import 'package:ascensore_client/pages/login_page.dart';
 import 'package:ascensore_client/pages/main_menu_screen.dart';
-import 'package:ascensore_client/pages/mascot_lift.dart';
+import 'package:ascensore_client/pages/menu/mascot_lift.dart';
 import 'package:ascensore_client/pages/session_replaced_page.dart';
 import 'package:ascensore_client/state/app_controller.dart';
 import 'package:ascensore_client/state/app_providers.dart';
@@ -73,6 +73,7 @@ void main() {
       await show(tester, const MainMenuScreen(), size);
       final mascot = find.descendant(of: find.byType(MascotLift), matching: find.byType(Mascot));
       expect(tester.getSize(mascot).height, greaterThan(100));
+      expect(tester.getSize(mascot).width, greaterThan(100));
       expect(tester.getBottomLeft(find.byType(LogoSign)).dy, lessThan(tester.getTopLeft(find.text('Denaro')).dy));
     });
   }

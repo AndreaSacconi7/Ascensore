@@ -10,7 +10,7 @@ import '../message/server_message.dart';
 ///
 /// After a trick or a set the match pauses the inbox for a while so players can see the cards before
 /// the table is cleared; messages that arrive meanwhile wait their turn instead of being applied out of
-/// order.
+/// order. Only what concerns the player's account does not wait.
 class MessageInbox {
   MessageInbox({required this.apply});
 
@@ -23,8 +23,9 @@ class MessageInbox {
 
   bool get isPaused => _pause != null;
 
-  /// Decodes a message (as JSON text) and applies it, or queues it behind a pause.
-  void add(String raw) {
+  /// Decodes a message (as JSON text) and applies it, or queues it behind a pause. With [accountOnly], what the
+  /// server says about a match is dropped: the one on screen is offline.
+  void add(String raw, {bool accountOnly = false}) {
     final ExecutableInClient? message;
     try {
       message = decodeServerMessage(raw);
@@ -36,6 +37,11 @@ class MessageInbox {
       debugPrint('Unknown server message: $raw');
       return;
     }
+    if (message is AccountMessage) {
+      _apply(message);
+      return;
+    }
+    if (accountOnly) return;
     _queue.add(message);
     _drain();
   }
@@ -66,12 +72,15 @@ class MessageInbox {
 
   void _drain() {
     while (!isPaused && _queue.isNotEmpty) {
-      final message = _queue.removeFirst();
-      try {
-        apply(message);
-      } catch (e, stack) {
-        debugPrint('Failed to apply ${message.runtimeType}: $e\n$stack');
-      }
+      _apply(_queue.removeFirst());
+    }
+  }
+
+  void _apply(ExecutableInClient message) {
+    try {
+      apply(message);
+    } catch (e, stack) {
+      debugPrint('Failed to apply ${message.runtimeType}: $e\n$stack');
     }
   }
 }

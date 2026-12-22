@@ -23,7 +23,7 @@ void main() {
     await tester.pumpWidget(AppProviders(app: app, child: const AscensoreApp()));
     await tester.pump(const Duration(milliseconds: 500));
     // The labels are drawn twice, for their outline
-    await tester.tap(find.text('3').last);
+    await tester.tap(find.text('4').last);
     await tester.pump();
     await tester.tap(find.text('GIOCA').last);
     await tester.pump(const Duration(milliseconds: 500));

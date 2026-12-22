@@ -9,9 +9,10 @@ import '../../model/player.dart';
 import '../../ui/components.dart';
 import '../../ui/sounds.dart';
 import '../../ui/theme.dart';
+import 'special_cards.dart';
 
 /// Your bet, on the button panel of the lift. It sits on the table itself, so your hand stays in view below it; the
-/// number the last player may not say is out of order.
+/// numbers the player may not say (as the last to bet, or because of an opponent's special card) are out of order.
 class BetPanel extends StatefulWidget {
   final Game game;
   final Player me;
@@ -50,85 +51,70 @@ class _BetPanelState extends State<BetPanel> {
     );
     final already = game.players.where((p) => p.hasBet).fold<int>(0, (sum, p) => sum + p.bet);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 4, 6, 9),
-      child: SizedBox(
-        width: 316,
-        child: PopIn(
-          child: InkBox(
-            gradient: const LinearGradient(
-              colors: [Color(0xFFDFE5F7), Color(0xFFAAB6DE)],
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-            ),
-            border: 4,
-            radius: 20,
-            light: 3,
-            lightColor: Colors.white,
-            drop: 5,
-            padding: const EdgeInsets.fromLTRB(10, 9, 10, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Quante prese farai?', style: AppText.show(22, color: AppColors.ink)),
-                const SizedBox(height: 2),
-                Text(
-                  forbidden == null
-                      ? 'Già scommesse: $already su $handSize'
-                      : 'Sei l\'ultimo: il $forbidden è fuori servizio',
-                  textAlign: TextAlign.center,
-                  style: AppText.body(14, color: AppColors.ink, height: 1.25),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (var value = 0; value <= handSize; value++)
-                      _FloorButton(
-                        value: value,
-                        size: widget.buttonSize,
-                        selected: _bet == value,
-                        outOfOrder: value == forbidden,
-                        onTap: _sent || value == forbidden
-                            ? null
-                            : () {
-                                context.read<Sounds>().play(Sound.tap);
-                                setState(() => _bet = value);
-                              },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 11),
-                AppButton(
-                  label: _bet == null ? 'Scegli un numero' : 'Conferma $_bet',
-                  color: ButtonColor.green,
-                  loading: _sent,
-                  onPressed: _bet == null ? null : _confirm,
-                ),
-              ],
-            ),
-          ),
+    final banned = widget.me.bannedBet;
+    final outOfOrder = {if (forbidden != null) forbidden, if (banned != null) banned};
+    return TablePlate(
+      children: [
+        Text('Quante prese farai?', style: AppText.show(22, color: AppColors.ink)),
+        const SizedBox(height: 2),
+        Text(
+          outOfOrder.length == 2
+              ? '$forbidden e $banned sono fuori servizio'
+              : forbidden != null
+                  ? 'Sei l\'ultimo: il $forbidden è fuori servizio'
+                  : banned != null
+                      ? 'Un avversario ti ha bloccato il $banned'
+                      : 'Già scommesse: $already su $handSize',
+          textAlign: TextAlign.center,
+          style: AppText.body(14, color: AppColors.ink, height: 1.25),
         ),
-      ),
+        const SizedBox(height: 8),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (var value = 0; value <= handSize; value++)
+              FloorButton(
+                value: value,
+                size: widget.buttonSize,
+                selected: _bet == value,
+                outOfOrder: outOfOrder.contains(value),
+                onTap: _sent || outOfOrder.contains(value)
+                    ? null
+                    : () {
+                        context.read<Sounds>().play(Sound.tap);
+                        setState(() => _bet = value);
+                      },
+              ),
+          ],
+        ),
+        const SizedBox(height: 11),
+        AppButton(
+          label: _bet == null ? 'Scegli un numero' : 'Conferma $_bet',
+          color: ButtonColor.green,
+          loading: _sent,
+          onPressed: _bet == null ? null : _confirm,
+        ),
+      ],
     );
   }
 }
 
 /// A round button of the lift. Out of order, it is greyed and taped over.
-class _FloorButton extends StatelessWidget {
+class FloorButton extends StatelessWidget {
   final int value;
   final double size;
   final bool selected;
   final bool outOfOrder;
   final VoidCallback? onTap;
 
-  const _FloorButton({
+  const FloorButton({
+    super.key,
     required this.value,
     required this.size,
     required this.selected,
-    required this.outOfOrder,
+    this.outOfOrder = false,
     required this.onTap,
   });
 

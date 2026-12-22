@@ -78,6 +78,10 @@ class SessionController extends ChangeNotifier {
 
   LinkState linkState = LinkState.closed;
 
+  /// The server has recognised the player on the connection that is open now, and answers their requests.
+  bool get isOnline => _recognised;
+  bool _recognised = false;
+
   /// The player's public nickname, once the server has accepted the login.
   String? nickname;
 
@@ -222,6 +226,7 @@ class SessionController extends ChangeNotifier {
       nicknameError = null;
       authState = AuthenticationState.authenticated;
       nickname = response.nickname;
+      _recognised = true;
       phase = SessionPhase.ready;
     } else if (response.needsNickname) {
       authState = AuthenticationState.authenticated;
@@ -267,6 +272,7 @@ class SessionController extends ChangeNotifier {
 
   void _linkStateChanged(LinkState state) {
     linkState = state;
+    _recognised = false;
     _onLinkStateChanged?.call(state);
     notifyListeners();
   }

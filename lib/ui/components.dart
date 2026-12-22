@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'drawings.dart';
 import 'suits.dart';
 import 'theme.dart';
 
@@ -150,7 +151,11 @@ enum ButtonColor {
   green(AppColors.green, AppColors.greenDeep),
   red(AppColors.red, AppColors.redDeep),
   blue(AppColors.royal, AppColors.royalDeep),
-  sky(AppColors.sky, AppColors.skyDeep);
+  sky(AppColors.sky, AppColors.skyDeep),
+
+  /// The two game modes, without and with special cards.
+  classic(Color(0xFF2FAE74), Color(0xFF1B7D50)),
+  special(Color(0xFFA955F2), Color(0xFF7430B8));
 
   final Color face;
   final Color base;
@@ -261,6 +266,8 @@ class AppButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final ButtonColor color;
   final bool loading;
+  final GameIcon? icon;
+  final String? semanticLabel;
 
   /// The one big button of the home.
   final bool big;
@@ -271,6 +278,8 @@ class AppButton extends StatelessWidget {
     required this.onPressed,
     this.color = ButtonColor.gold,
     this.loading = false,
+    this.icon,
+    this.semanticLabel,
     this.big = false,
   });
 
@@ -283,13 +292,24 @@ class AppButton extends StatelessWidget {
       height: big ? 76 : 50,
       border: big ? 4 : 3,
       radius: big ? 18 : 14,
+      semanticLabel: semanticLabel,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: loading
           ? SizedBox.square(
               dimension: big ? 30 : 22,
               child: const CircularProgressIndicator(strokeWidth: 4, color: AppColors.ink),
             )
-          : FittedBox(fit: BoxFit.scaleDown, child: OutlinedText(label, size: big ? 36 : 18, stroke: big ? 6 : 5)),
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 7,
+                children: [
+                  if (icon != null) Drawing.icon(icon!, size: 20),
+                  OutlinedText(label, size: big ? 36 : 18, stroke: big ? 6 : 5),
+                ],
+              ),
+            ),
     );
   }
 }
@@ -348,6 +368,7 @@ class SegmentedSwitch<T> extends StatelessWidget {
   final List<T> values;
   final T selected;
   final String Function(T value) label;
+  final GameIcon? Function(T value)? icon;
   final ValueChanged<T> onChanged;
 
   const SegmentedSwitch({
@@ -355,6 +376,7 @@ class SegmentedSwitch<T> extends StatelessWidget {
     required this.values,
     required this.selected,
     required this.label,
+    this.icon,
     required this.onChanged,
   });
 
@@ -372,10 +394,17 @@ class SegmentedSwitch<T> extends StatelessWidget {
   }
 
   Widget _segment(T value, bool isSelected) {
+    final icon = this.icon?.call(value);
     final text = Center(
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text(label(value), style: AppText.show(18, color: isSelected ? AppColors.ink : AppColors.faint)),
+        child: Row(
+          spacing: 5,
+          children: [
+            Text(label(value), style: AppText.show(18, color: isSelected ? AppColors.ink : AppColors.faint)),
+            if (icon != null) Drawing.icon(icon, size: 20),
+          ],
+        ),
       ),
     );
     return Semantics(
@@ -401,12 +430,13 @@ class SegmentedSwitch<T> extends StatelessWidget {
   }
 }
 
-/// A row of numbers to pick one from: how many opponents, how many players.
+/// A row of numbers to pick one from: how many players.
 class CountPicker extends StatelessWidget {
   final List<int> values;
   final int selected;
   final String unit;
   final ValueChanged<int> onChanged;
+  final double buttonWidth;
 
   const CountPicker({
     super.key,
@@ -414,6 +444,7 @@ class CountPicker extends StatelessWidget {
     required this.selected,
     required this.unit,
     required this.onChanged,
+    this.buttonWidth = 46,
   });
 
   @override
@@ -425,12 +456,12 @@ class CountPicker extends StatelessWidget {
         for (final value in values)
           ChunkyButton(
             color: value == selected ? ButtonColor.green : ButtonColor.blue,
-            width: 50,
-            height: 62,
+            width: buttonWidth,
+            height: 52,
             selected: value == selected,
             semanticLabel: '$value $unit',
             onPressed: () => onChanged(value),
-            child: FittedBox(fit: BoxFit.scaleDown, child: OutlinedText('$value', size: 26)),
+            child: FittedBox(fit: BoxFit.scaleDown, child: OutlinedText('$value', size: 23)),
           ),
       ],
     );
@@ -493,6 +524,260 @@ class LogoSign extends StatelessWidget {
   }
 }
 
+/// Anything that can be tapped and is not a button of its own.
+class Tappable extends StatelessWidget {
+  final String label;
+  final bool? selected;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  const Tappable({super.key, required this.label, this.selected, required this.onTap, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: MouseRegion(
+        cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: child),
+      ),
+    );
+  }
+}
+
+/// A small count on a dark plate: trophies, coins, cards.
+class Pill extends StatelessWidget {
+  final GameIcon? icon;
+  final String text;
+  final String semanticLabel;
+  final double height;
+  final VoidCallback? onTap;
+
+  /// Something new to see behind it.
+  final bool news;
+
+  const Pill({
+    super.key,
+    this.icon,
+    required this.text,
+    required this.semanticLabel,
+    this.height = 46,
+    this.onTap,
+    this.news = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pill = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        SizedBox(
+          height: height,
+          child: InkBox(
+            light: 3,
+            lightColor: const Color(0x26FFFFFF),
+            drop: 4,
+            padding: EdgeInsets.only(left: icon == null ? 10 : 6, right: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 5,
+              children: [
+                if (icon != null) Drawing.icon(icon!, size: 24),
+                Text(text, style: AppText.show(18)),
+              ],
+            ),
+          ),
+        ),
+        if (news) const Positioned(right: -7, top: -7, child: NewsDot()),
+      ],
+    );
+    return onTap == null
+        ? Semantics(label: semanticLabel, excludeSemantics: true, child: pill)
+        : Tappable(label: '$semanticLabel${news ? ', novità' : ''}', onTap: onTap, child: pill);
+  }
+}
+
+/// Something new is waiting here.
+class NewsDot extends StatelessWidget {
+  const NewsDot({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Novità',
+      child: Container(
+        width: 17,
+        height: 17,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: AppColors.red,
+          border: Border.all(color: AppColors.ink, width: 3),
+        ),
+      ),
+    );
+  }
+}
+
+/// Something won: a drawing and how much of it, on ink.
+class RewardChip extends StatelessWidget {
+  final Widget drawing;
+  final String text;
+
+  const RewardChip({super.key, required this.drawing, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.only(left: 8, right: 12),
+      decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(13)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          SizedBox.square(dimension: 27, child: drawing),
+          Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(text, style: AppText.show(18)))),
+        ],
+      ),
+    );
+  }
+}
+
+/// A word on a small dark or coloured plate: "Nel mazzo", "Preso".
+class InkTag extends StatelessWidget {
+  final String text;
+  final Color color;
+  final double size;
+
+  const InkTag(this.text, {super.key, this.color = AppColors.ink, this.size = 15});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: AppColors.ink, width: 2),
+      ),
+      child: Text(
+        text,
+        softWrap: false,
+        style: AppText.show(size, color: color == AppColors.ink ? Colors.white : AppColors.ink, height: 1),
+      ),
+    );
+  }
+}
+
+/// The red roof of a building.
+class Roof extends StatelessWidget {
+  const Roof({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const SizedBox(height: 26, child: CustomPaint(painter: _RoofPainter(), size: Size.infinite));
+}
+
+class _RoofPainter extends CustomPainter {
+  const _RoofPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    Path slope(double inset) => Path()
+      ..addPolygon([
+        Offset(size.width * 0.05 + inset, inset),
+        Offset(size.width * 0.95 - inset, inset),
+        Offset(size.width - inset * 1.6, size.height - inset),
+        Offset(inset * 1.6, size.height - inset),
+      ], true);
+    canvas
+      ..drawPath(slope(0), Paint()..color = AppColors.ink)
+      ..drawPath(slope(4), Paint()..color = AppColors.red);
+  }
+
+  @override
+  bool shouldRepaint(_RoofPainter old) => false;
+}
+
+/// How much is done, or how much time is left.
+class ProgressBar extends StatelessWidget {
+  final double value;
+
+  const ProgressBar(this.value, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      height: 13,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(8)),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(5),
+        child: ColoredBox(
+          color: Colors.white,
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: value.clamp(0.0, 1.0),
+            child: const ColoredBox(color: AppColors.green, child: SizedBox.expand()),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Breathing on the spot, feet on the ground.
+class Bobbing extends StatefulWidget {
+  final Widget child;
+  final Duration duration;
+
+  const Bobbing({super.key, required this.child, this.duration = const Duration(milliseconds: 1200)});
+
+  @override
+  State<Bobbing> createState() => _BobbingState();
+}
+
+class _BobbingState extends State<Bobbing> with SingleTickerProviderStateMixin {
+  late final AnimationController _breath = AnimationController(vsync: this, duration: widget.duration);
+  late final Animation<double> _curve = CurvedAnimation(parent: _breath, curve: Curves.easeInOut);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _breath.reset();
+    } else if (!_breath.isAnimating) {
+      _breath.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _breath.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _curve,
+      builder: (context, child) => Transform.scale(
+        scaleX: 1 + 0.025 * _curve.value,
+        scaleY: 1 - 0.03 * _curve.value,
+        alignment: Alignment.bottomCenter,
+        child: child,
+      ),
+      child: RepaintBoundary(child: widget.child),
+    );
+  }
+}
+
 /// Appears with a bounce.
 class PopIn extends StatelessWidget {
   final Widget child;
@@ -520,7 +805,10 @@ class PopIn extends StatelessWidget {
 class PaperBox extends StatelessWidget {
   final Widget child;
 
-  const PaperBox({super.key, required this.child});
+  /// Off for a [child] that scrolls by itself.
+  final bool scrolls;
+
+  const PaperBox({super.key, required this.child, this.scrolls = true});
 
   @override
   Widget build(BuildContext context) {
@@ -534,15 +822,81 @@ class PaperBox extends StatelessWidget {
         type: MaterialType.transparency,
         child: DefaultTextStyle.merge(
           style: AppText.body(16, color: AppColors.ink).copyWith(fontWeight: FontWeight.w700),
-          child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: child),
+          child: scrolls
+              ? SingleChildScrollView(padding: const EdgeInsets.all(16), child: child)
+              : Padding(padding: const EdgeInsets.all(16), child: child),
         ),
       ),
     );
   }
 }
 
+/// Title of a [PaperBox], with the button to close it.
+class PaperTitle extends StatelessWidget {
+  final String text;
+
+  const PaperTitle(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        spacing: 8,
+        children: [
+          Expanded(child: Text(text, style: AppText.show(28, color: AppColors.ink, height: 1.05))),
+          SquareButton(
+            icon: Icons.close_rounded,
+            color: ButtonColor.red,
+            tooltip: 'Chiudi',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A smaller heading inside a [PaperBox].
+class PaperHeading extends StatelessWidget {
+  final String text;
+
+  const PaperHeading(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 7),
+        child: Text(text, style: AppText.show(19, color: AppColors.ink)),
+      );
+}
+
+/// Something worth noticing in a [PaperBox].
+class PaperNote extends StatelessWidget {
+  final String text;
+
+  const PaperNote(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.paperLine, width: 3),
+      ),
+      child: Text(text),
+    );
+  }
+}
+
 /// Opens a [PaperBox] in the middle of the screen; a tap outside closes it.
-Future<T?> showPaper<T>(BuildContext context, {required String label, required WidgetBuilder builder}) {
+Future<T?> showPaper<T>(
+  BuildContext context, {
+  required String label,
+  bool scrolls = true,
+  required WidgetBuilder builder,
+}) {
   return showDialog<T>(
     context: context,
     barrierColor: AppColors.ink.withValues(alpha: 0.75),
@@ -557,8 +911,9 @@ Future<T?> showPaper<T>(BuildContext context, {required String label, required W
             namesRoute: true,
             explicitChildNodes: true,
             label: label,
-            child:
-                PopIn(duration: const Duration(milliseconds: 220), child: PaperBox(child: Builder(builder: builder))),
+            child: PopIn(
+                duration: const Duration(milliseconds: 220),
+                child: PaperBox(scrolls: scrolls, child: Builder(builder: builder))),
           ),
         ),
       ),
@@ -571,11 +926,15 @@ class ContentWidth extends StatelessWidget {
   final Widget child;
   final double maxWidth;
 
-  const ContentWidth({super.key, required this.child, this.maxWidth = 440});
+  /// 1 to be as tall as [child] instead of filling the height.
+  final double? heightFactor;
+
+  const ContentWidth({super.key, required this.child, this.maxWidth = 440, this.heightFactor});
 
   @override
   Widget build(BuildContext context) {
     return Center(
+      heightFactor: heightFactor,
       child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
     );
   }

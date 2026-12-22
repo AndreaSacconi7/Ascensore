@@ -26,6 +26,12 @@ class Game {
   /// Who takes the trick on the table, while it is shown before being cleared.
   String? trickWinner;
 
+  /// The match is played with special cards.
+  bool specialCards = false;
+
+  /// May play any card in the current trick, whatever the lead seed.
+  Player? freePlayer;
+
   Game(this.players, {this.maxHandSize = 10}) : playerOrder = List.of(players);
 
   /// Position of the current set in the match, from 1 to [totalSets].
@@ -38,6 +44,13 @@ class Game {
 
   /// The set with the largest hand: the card leading each trick sets the briscola.
   bool get isPeakSet => set == maxHandSize;
+
+  /// The final standing, once the match is over.
+  List<Player>? standing;
+
+  /// The standing: highest score first.
+  List<Player> get ranking => standing ?? List.of(players)
+    ..sort((a, b) => b.score.compareTo(a.score));
 
   Player? playerNamed(String nickname) {
     for (final p in players) {

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:ascensore_client/pages/choose_nickname_page.dart';
@@ -17,6 +15,7 @@ import 'state/match_controller.dart';
 import 'state/session_controller.dart';
 import 'ui/components.dart';
 import 'ui/theme.dart';
+import 'ui/toast.dart';
 
 /// Shared background, the page for the current screen, server notices as toasts,
 /// and a banner while the connection is being restored.
@@ -29,10 +28,7 @@ class AppWrapper extends StatefulWidget {
 
 class _AppWrapperState extends State<AppWrapper> {
   MatchController? _match;
-
-  String? _notice;
-  int _notices = 0;
-  Timer? _noticeTimer;
+  final _toasts = GlobalKey<ToastHostState>();
 
   @override
   void initState() {
@@ -54,20 +50,12 @@ class _AppWrapperState extends State<AppWrapper> {
   @override
   void dispose() {
     _match?.removeListener(_showNotice);
-    _noticeTimer?.cancel();
     super.dispose();
   }
 
   void _showNotice() {
     final notice = _match?.consumeNotice();
-    if (notice == null || !mounted) return;
-    setState(() {
-      _notice = notice;
-      _notices++;
-    });
-    _noticeTimer?.cancel();
-    // Long enough to read it
-    _noticeTimer = Timer(Duration(milliseconds: 1500 + 40 * notice.length), () => setState(() => _notice = null));
+    if (notice != null) _toasts.currentState?.show(notice);
   }
 
   @override
@@ -80,15 +68,17 @@ class _AppWrapperState extends State<AppWrapper> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: AppBackground(
-        child: Stack(
-          children: [
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              child: KeyedSubtree(key: ValueKey(screen), child: _buildScreen(screen)),
-            ),
-            if (linkState == LinkState.reconnecting && !offline) const _ReconnectingBanner(),
-            if (_notice case final notice?) _Toast(key: ValueKey(_notices), notice),
-          ],
+        child: ToastHost(
+          key: _toasts,
+          child: Stack(
+            children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                child: KeyedSubtree(key: ValueKey(screen), child: _buildScreen(screen)),
+              ),
+              if (linkState == LinkState.reconnecting && !offline) const _ReconnectingBanner(),
+            ],
+          ),
         ),
       ),
     );
@@ -141,37 +131,6 @@ class _ReconnectingBanner extends StatelessWidget {
                   child: Text('Bloccati tra due piani: mi ricollego…', style: AppText.show(16, color: AppColors.ink)),
                 ),
               ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A short message over the lower part of the screen, clear of the hand of cards.
-class _Toast extends StatelessWidget {
-  final String text;
-
-  const _Toast(this.text, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Align(
-        alignment: const Alignment(0, 0.55),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.9),
-          child: Semantics(
-            liveRegion: true,
-            child: PopIn(
-              duration: const Duration(milliseconds: 250),
-              child: InkBox(
-                color: AppColors.red,
-                drop: 4,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                child: Text(text, textAlign: TextAlign.center, style: AppText.show(17, height: 1.15)),
-              ),
             ),
           ),
         ),

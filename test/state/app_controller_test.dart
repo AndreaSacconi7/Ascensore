@@ -2,11 +2,14 @@ import 'package:ascensore_client/app_screen_state.dart';
 import 'package:ascensore_client/authentication_state.dart';
 import 'package:ascensore_client/message/player_info_response.dart';
 import 'package:ascensore_client/model/card_game.dart';
+import 'package:ascensore_client/model/load.dart';
 import 'package:ascensore_client/model/player_state.dart';
 import 'package:ascensore_client/model/seed.dart';
 import 'package:ascensore_client/model/set_result_animation_state.dart';
+import 'package:ascensore_client/model/special_card.dart';
 import 'package:ascensore_client/network/server_link.dart';
 import 'package:ascensore_client/state/app_controller.dart';
+import 'package:ascensore_client/state/match_controller.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -102,7 +105,7 @@ void main() {
 
               expect(connector.last.sent.last, {
                 'commandType': 'JOIN_GAME_REQUEST',
-                'executable': {'players': 3},
+                'executable': {'players': 3, 'mode': 'CLASSIC'},
               });
               expect(app.screen, AppScreenState.inGame);
               expect(app.match.waitingRoom!.players, ['alice']);
@@ -357,7 +360,7 @@ void main() {
               app.match.joinGame(players: 3);
               expect(connector.last.sent.last, {
                 'commandType': 'JOIN_GAME_REQUEST',
-                'executable': {'players': 3},
+                'executable': {'players': 3, 'mode': 'CLASSIC'},
               });
               expect(app.match.waitingRoom!.missing, 2);
 
@@ -652,6 +655,305 @@ void main() {
               expect(app.screen, AppScreenState.mainMenu);
               expect(app.match.game, isNull);
               expect(app.match.consumeNotice(), isNotNull);
+            }));
+  });
+
+  group('special cards online', () {
+    const deck = [SpecialCard.swap, SpecialCard.brake];
+
+    void join(FakeAsync async) {
+      app.session.checkLoginStatus();
+      async.flushMicrotasks();
+      loggedIn(async, 'alice');
+      app.playOnline(players: 2, deck: deck);
+      async.flushMicrotasks();
+    }
+
+    test(
+        'the mode and the deck go with the request, also for the next match',
+        () => run((async) {
+              join(async);
+              const request = {
+                'players': 2,
+                'mode': 'SPECIAL',
+                'specialCards': ['swap', 'brake'],
+              };
+              expect(connector.last.sent.last['executable'], request);
+              server(async, 'JOIN_GAME_RESPONSE',
+                  {'nickname': 'alice', 'isJoined': true, 'playersPerMatch': 2, 'mode': 'SPECIAL'});
+              expect(app.match.phase, MatchPhase.waiting);
+              server(async, 'STARTING_GAME', {
+                'connectedPlayers': ['alice', 'bob']
+              });
+              server(async, 'END_GAME', {
+                'gameResult': {'alice': 20, 'bob': -10}
+              });
+
+              app.match.playAgain();
+              expect(connector.last.sentTypes.last, 'JOIN_GAME_REQUEST');
+              expect(connector.last.sent.last['executable'], request);
+
+              app.match.leaveGame();
+              app.playOnline(players: 2);
+              expect(connector.last.sent.last['executable'], {'players': 2, 'mode': 'CLASSIC'});
+            }));
+
+    test(
+        'the first online match brings them too, once there is a nickname',
+        () => run(token: null, (async) {
+              app.playOnline(players: 3, deck: deck);
+              async.flushMicrotasks();
+              loggedIn(async, 'alice');
+              expect(connector.last.sent.last['executable'], {
+                'players': 3,
+                'mode': 'SPECIAL',
+                'specialCards': ['swap', 'brake'],
+              });
+            }));
+
+    test(
+        'a server that does not know them is not made to wait for a classic match',
+        () => run((async) {
+              join(async);
+              server(async, 'JOIN_GAME_RESPONSE', {'nickname': 'alice', 'isJoined': true, 'playersPerMatch': 2});
+              expect(connector.last.sentTypes.last, 'LEAVE_GAME_REQUEST');
+              expect(app.screen, AppScreenState.mainMenu);
+              expect(app.match.notice, contains('Speciale'));
+            }));
+
+    test(
+        'a reconnection brings back what they have left on the table',
+        () => run((async) {
+              app.session.checkLoginStatus();
+              async.flushMicrotasks();
+              loggedIn(async, 'alice', inMatch: true);
+              server(async, 'STARTING_GAME', {
+                'connectedPlayers': ['bob', 'alice', 'carol']
+              });
+              server(async, 'SPECIAL_CARDS_UPDATE', {
+                'cards': [
+                  {'card': 'swap', 'wait': 6},
+                  {'card': 'brake', 'wait': 0},
+                ],
+                'charged': {'alice': 1, 'bob': 1, 'carol': 2},
+                'counts': {'alice': 2, 'bob': 2, 'carol': 2},
+              });
+              server(async, 'HAND_UPDATE', {
+                'cards': [card('CUPS', 1), card('SWORDS', 5)]
+              });
+              server(async, 'INFO_AFTER_RECONNECTION', {
+                'set': 2,
+                'round': 0,
+                'setsPlayed': 1,
+                'scores': {'alice': 10, 'bob': 10, 'carol': -10},
+                'bets': {'bob': 0, 'alice': 0, 'carol': 0},
+                'betsPlaced': 1,
+                'roundsWon': {'alice': 0, 'bob': 0, 'carol': 0},
+                'playedCards': <String, dynamic>{},
+                'special': {
+                  'usedInHand': true,
+                  'effects': {'carol': 'doubleRide'},
+                  'bannedBets': {'alice': 2},
+                },
+              });
+              server(async, 'PLAYER_STATE_UPDATE', {'nickname': 'alice', 'playerState': 'BET'});
+
+              final game = app.match.game!, me = app.match.me!;
+              expect(game.playerNamed('bob')!.hasBet, isTrue, reason: 'a bet of 0 counts');
+              expect(game.playerNamed('carol')!.hasBet, isFalse);
+              expect(game.playerNamed('carol')!.effect, SpecialCard.doubleRide);
+              expect(me.bannedBet, 2);
+              expect(me.specialUsedInSet, game.setNumber);
+              expect(app.match.whyNotSpecial(me.specials.last), isNotNull, reason: 'one a hand');
+            }));
+
+    test(
+        'a trick waiting to be given away is still there after a reconnection',
+        () => run((async) {
+              app.session.checkLoginStatus();
+              async.flushMicrotasks();
+              loggedIn(async, 'alice', inMatch: true);
+              server(async, 'STARTING_GAME', {
+                'connectedPlayers': ['bob', 'alice']
+              });
+              server(async, 'BRISCOLA_UPDATE', {'briscolaCard': card('COINS', 7)});
+              server(async, 'INFO_AFTER_RECONNECTION', {
+                'set': 3,
+                'round': 1,
+                'setsPlayed': 2,
+                'scores': <String, int>{},
+                'bets': {'bob': 1, 'alice': 1},
+                'roundsWon': {'bob': 0, 'alice': 2},
+                'playedCards': {'bob': card('CUPS', 1), 'alice': card('COINS', 2)},
+                'special': {'usedInHand': false, 'effects': {}, 'bannedBets': {}},
+              });
+              server(async, 'PLAYER_STATE_UPDATE', {'nickname': 'alice', 'playerState': 'GIVE'});
+              expect(app.match.game!.trickWinner, 'alice');
+              expect(app.match.me!.roundsWon, 2, reason: 'the server has already counted it');
+            }));
+  });
+
+  group('what the player wins', () {
+    Map<String, dynamic> progress(int coins, {bool isAnswer = false}) => {
+          'trophies': 20,
+          'coins': coins,
+          'owned': ['doubleRide', 'brake'],
+          'deck': ['doubleRide', 'brake'],
+          'loads': <dynamic>[],
+          'claimed': <int>[],
+          'shopCards': ['joker', 'swap', 'stairs'],
+          'shopMillisLeft': 1000000,
+          'isAnswer': isAnswer,
+        };
+
+    test(
+        'comes after the final standing, which is in the order of the server',
+        () => run((async) {
+              startMatch(async);
+              server(async, 'END_GAME', {
+                'gameResult': {'bob': 20, 'alice': 20}
+              });
+              expect(app.match.rewards, isNull);
+              expect(app.match.game!.ranking.map((p) => p.nickname), ['bob', 'alice'], reason: 'a tie');
+
+              server(async, 'MATCH_REWARDS', {'trophies': -10, 'coins': 25, 'liftFull': false});
+              server(async, 'PROGRESS_UPDATE', progress(25));
+              expect(app.match.rewards!.coins, 25);
+              expect((app.progress.trophies, app.progress.coins), (20, 25));
+
+              // Back to the menu before they arrive: nothing to show
+              app.match.backToMenu();
+              server(async, 'MATCH_REWARDS', {'trophies': 20, 'coins': 50, 'load': 'parcel', 'liftFull': false});
+              expect(app.screen, AppScreenState.mainMenu);
+            }));
+
+    test(
+        'an exact bet shows the coins the server gives, no others',
+        () => run((async) {
+              startMatch(async);
+              server(async, 'END_SET', {
+                'nextSetNumber': 2,
+                'nextPlayerOrderAndScore': {'bob': 20, 'alice': 10},
+                'coins': {'bob': 10, 'alice': 10},
+              });
+              expect(app.match.lastSetCoins, 10);
+              async.elapse(displayTime);
+              server(async, 'END_SET', {
+                'nextSetNumber': 3,
+                'nextPlayerOrderAndScore': {'bob': 40, 'alice': 30},
+                'coins': {'bob': 10},
+              });
+              expect(app.match.lastSetCoins, 0);
+              async.elapse(displayTime);
+            }));
+
+    test(
+        'does not wait for a pause of the match, nor for an offline one to end',
+        () => run((async) {
+              startMatch(async);
+              server(async, 'END_SET', {
+                'nextSetNumber': 2,
+                'nextPlayerOrderAndScore': {'bob': 20, 'alice': 10},
+              });
+              server(async, 'TEXT_MESSAGE', {'text': 'later'});
+              server(async, 'PROGRESS_UPDATE', progress(70));
+              expect(app.progress.coins, 70);
+              expect(app.match.notice, isNull, reason: 'what is about the match waits');
+              async.elapse(displayTime);
+              expect(app.match.notice, 'later');
+
+              app.match.leaveGame();
+              app.match.playOffline(bots: 1);
+              async.flushMicrotasks();
+              server(async, 'PROGRESS_UPDATE', progress(80));
+              server(async, 'TEXT_MESSAGE', {'text': 'not for this match'});
+              expect(app.progress.coins, 80);
+              expect(app.match.isOffline, isTrue);
+              expect(app.match.notice, isNot('not for this match'));
+              app.match.reset();
+            }));
+
+    test(
+        'cannot be asked for until the server has recognised the player',
+        () => run((async) {
+              startMatch(async);
+              app.match.leaveGame();
+              connector.last.drop();
+              async.elapse(const Duration(seconds: 1));
+              expect(app.session.linkState, LinkState.connected);
+              app.progress.buyLoad(LoadKind.parcel);
+              async.flushMicrotasks();
+              expect(connector.last.sentTypes, ['PLAYER_INFO_REQUEST']);
+
+              loggedIn(async, 'alice');
+              app.progress.buyLoad(LoadKind.parcel);
+              async.flushMicrotasks();
+              expect(connector.last.sentTypes.last, 'BUY_LOAD');
+              server(async, 'PROGRESS_UPDATE', progress(0, isAnswer: true));
+            }));
+
+    test(
+        'is forgotten when signing out',
+        () => runWithEmailAccounts((async) {
+              app.session.checkLoginStatus();
+              async.flushMicrotasks();
+              loggedIn(async, 'alice');
+              server(async, 'PROGRESS_UPDATE', progress(70));
+              app.session.logOut();
+              async.flushMicrotasks();
+              expect((app.progress.trophies, app.progress.coins), (0, 0));
+            }));
+  });
+
+  group('the server during an offline match', () {
+    void playBotsWhileConnecting(FakeAsync async) {
+      app.session.checkLoginStatus();
+      async.flushMicrotasks();
+      app.match.playOffline(bots: 1);
+      async.flushMicrotasks();
+    }
+
+    test(
+        'a login that completes meanwhile is not lost',
+        () => run((async) {
+              playBotsWhileConnecting(async);
+              loggedIn(async, 'alice');
+              expect(app.match.isOffline, isTrue);
+              expect(app.screen, AppScreenState.inGame);
+
+              app.match.leaveGame();
+              expect(app.screen, AppScreenState.mainMenu);
+              app.playOnline(players: 2);
+              async.flushMicrotasks();
+              expect(connector.last.sentTypes.last, 'JOIN_GAME_REQUEST');
+              expect(app.joining, isFalse);
+            }));
+
+    test(
+        'an online match that was still going on comes first',
+        () => run((async) {
+              playBotsWhileConnecting(async);
+              loggedIn(async, 'alice', inMatch: true);
+              server(async, 'STARTING_GAME', {
+                'connectedPlayers': ['alice', 'bob']
+              });
+              expect(app.match.isOffline, isFalse);
+              expect(app.match.game!.players.map((p) => p.nickname), ['alice', 'bob']);
+            }));
+
+    test(
+        'another device takes the connection, not the match',
+        () => run((async) {
+              playBotsWhileConnecting(async);
+              loggedIn(async, 'alice');
+              server(async, 'SESSION_REPLACED');
+              connector.last.drop();
+              async.elapse(const Duration(seconds: 5));
+              expect(connector.connections, hasLength(1), reason: 'the two devices must not chase each other');
+              expect(app.match.isOffline, isTrue);
+              expect(app.screen, AppScreenState.inGame);
+              app.match.leaveGame();
+              expect(app.screen, AppScreenState.mainMenu);
             }));
   });
 }

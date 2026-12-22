@@ -1,7 +1,7 @@
 import '../state/app_controller.dart';
 import 'executable_in_client.dart';
 
-class PlayerInfoResponse implements ExecutableInClient {
+class PlayerInfoResponse extends AccountMessage {
   static const invalidToken = 'INVALID_TOKEN';
   static const nicknameMissing = 'NICKNAME_MISSING';
   static const nicknameInvalid = 'NICKNAME_INVALID';

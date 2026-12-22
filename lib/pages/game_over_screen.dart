@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
 
+import '../message/match_rewards.dart';
 import '../model/player.dart';
 import '../model/player_state.dart';
 import '../model/seed.dart';
@@ -11,6 +12,7 @@ import '../state/match_controller.dart';
 import '../state/session_controller.dart';
 import '../state/settings.dart';
 import '../ui/components.dart';
+import '../ui/drawings.dart';
 import '../ui/mascot.dart';
 import '../ui/sounds.dart';
 import '../ui/suits.dart';
@@ -41,12 +43,12 @@ class _GameOverScreenState extends State<GameOverScreen> {
     final me = match.me;
     if (game == null || me == null) return const SizedBox.shrink();
 
-    final ranking = List.of(game.players)..sort((a, b) => b.score.compareTo(a.score));
+    final ranking = game.ranking;
     final mascots = mascotsAt(game.players.map((p) => p.nickname), me: me.nickname, mine: mine);
     final myPosition = ranking.indexOf(me) + 1;
     final won = myPosition == 1;
     final screenHeight = MediaQuery.sizeOf(context).height;
-    final floorHeight = math.max(74.0, math.min(112.0, screenHeight * (screenHeight < 700 ? 0.135 : 0.15)));
+    final floorHeight = (screenHeight * (screenHeight < 700 ? 0.116 : 0.122)).clamp(72.0, 100.0);
 
     return Stack(
       children: [
@@ -63,8 +65,8 @@ class _GameOverScreenState extends State<GameOverScreen> {
                 won ? 'Sei arrivato in cima all\'ascensore.' : 'Ti sei classificato $myPosition° su ${ranking.length}.',
                 textAlign: TextAlign.center,
               ),
-              SizedBox(height: math.min(64, screenHeight * (screenHeight < 700 ? 0.02 : 0.07))),
-              const SizedBox(height: 26, child: CustomPaint(painter: _RoofPainter())),
+              SizedBox(height: screenHeight < 700 ? 10 : 20),
+              const Roof(),
               for (var i = 0; i < ranking.length; i++)
                 _Floor(
                   height: floorHeight,
@@ -78,7 +80,17 @@ class _GameOverScreenState extends State<GameOverScreen> {
                 height: 12,
                 decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(6)),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 14),
+              if (match.rewards case final rewards?)
+                _Rewards(rewards)
+              else
+                Text(
+                  match.isOffline
+                      ? 'Partita offline: i premi si vincono online.'
+                      : 'I premi arrivano appena il server li conferma.',
+                  textAlign: TextAlign.center,
+                ),
+              const SizedBox(height: 14),
               Row(
                 spacing: 12,
                 children: [
@@ -96,6 +108,34 @@ class _GameOverScreenState extends State<GameOverScreen> {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// What an online match brought.
+class _Rewards extends StatelessWidget {
+  final MatchRewards rewards;
+
+  const _Rewards(this.rewards);
+
+  @override
+  Widget build(BuildContext context) {
+    final trophies = rewards.trophies;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        RewardChip(
+          drawing: Drawing.icon(GameIcon.trophy),
+          text: '${trophies < 0 ? '−' : '+'}${trophies.abs()}',
+        ),
+        RewardChip(
+          drawing: Drawing.icon(GameIcon.coin),
+          text: '+${rewards.coins}${rewards.liftFull ? ', montacarichi pieno' : ''}',
+        ),
+        if (rewards.load case final load?) RewardChip(drawing: Drawing.load(load), text: load.label),
       ],
     );
   }
@@ -163,27 +203,6 @@ class _Floor extends StatelessWidget {
       ),
     );
   }
-}
-
-class _RoofPainter extends CustomPainter {
-  const _RoofPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    Path slope(double inset) => Path()
-      ..addPolygon([
-        Offset(size.width * 0.05 + inset, inset),
-        Offset(size.width * 0.95 - inset, inset),
-        Offset(size.width - inset * 1.6, size.height - inset),
-        Offset(inset * 1.6, size.height - inset),
-      ], true);
-    canvas
-      ..drawPath(slope(0), Paint()..color = AppColors.ink)
-      ..drawPath(slope(4), Paint()..color = AppColors.red);
-  }
-
-  @override
-  bool shouldRepaint(_RoofPainter old) => false;
 }
 
 /// The four suits raining down on the winner.
